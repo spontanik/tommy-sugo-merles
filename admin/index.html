@@ -168,6 +168,9 @@ textarea.input { min-height: 88px; resize: vertical; }
 /* Yoco, in Settings */
 .yoco-body { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
 .yoco-body p { margin: 0; }
+.kitchen-staff { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.kitchen-staff li { justify-content: space-between; border-bottom: 1px solid var(--shade); padding-bottom: 8px; }
+.kitchen-staff span { overflow-wrap: anywhere; min-width: 0; }
 .yoco-status { font-weight: 700; }
 .ls-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ls-link { display: grid; grid-template-columns: minmax(0, 1fr) 160px minmax(0, 1fr); gap: 8px; align-items: center; }
@@ -492,6 +495,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   var db = window.supabase.createClient(conf.url, conf.key);
 
   var STORE_KEY = "housemates-admin";
+  // The kitchen screen: /kitchen on admin.spontanik.co.za, kitchen.html beside this page anywhere else (a local copy).
+  var KITCHEN_URL = /\/admin\//.test(location.pathname) ? "kitchen.html" : "/kitchen";
   var PAGE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/; // same check as brands.page
   var PRICE_TEXT = {
     cd: "Collect and Deliver",
@@ -634,6 +639,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     if (linkType === "invite" || linkType === "recovery") { show("set-pw"); return; }
     var res = await db.from("admins").select("user_id").eq("user_id", session.user.id).maybeSingle();
     if (res.error || !res.data) {
+      // A kitchen login (after setting its password here, say) belongs on the kitchen screen.
+      var kitchen = await db.from("kitchen_staff").select("user_id").eq("user_id", session.user.id).maybeSingle();
+      if (kitchen.data) { location.replace(KITCHEN_URL); return; }
       $("no-access-email").textContent = session.user.email;
       show("no-access");
       return;
@@ -852,7 +860,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   var ordersKnown = null; // order ids already seen, to flag new ones
   var ordersRows = [];
   var ordersCodes = {}; // what's been typed into each collection code box, kept across redraws
-  var ORDER_COLUMNS = "id,number,status,brands,customer_name,customer_email,customer_phone,collect_from,total,payment_mode,payment_provider,created_at,paid_at,yoco_order_id,yoco_order_error,email_sent_at,email_error,lightspeed_status,lightspeed_error,order_lines(brand,name,qty,unit_price,position)";
+  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,kitchen_note,customer_name,customer_email,customer_phone,collect_from,total,payment_mode,payment_provider,created_at,paid_at,yoco_order_id,yoco_order_error,email_sent_at,email_error,lightspeed_status,lightspeed_error,order_lines(brand,name,qty,unit_price,position)";
   // Whether paid orders go to the kitchen's Lightspeed POS (set up in Tommy Sugo's Settings), and what each state reads as.
   var lightspeedOn = false;
   var LIGHTSPEED_LABELS = { sent: "Sent to Lightspeed", in_pos: "In Lightspeed", ready: "Ready in Lightspeed", closed: "Closed in Lightspeed" };
@@ -862,6 +870,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   try { if (localStorage.getItem("orders-scope") === "both") ordersScope = "both"; } catch (e) {}
   var ORDER_ACTIVE = ["received", "preparing", "ready"];
   var ORDER_LABELS = { received: "New", preparing: "Preparing", ready: "Ready", collected: "Collected", cancelled: "Cancelled" };
+  // Where an order came from. Mr D and Uber Eats orders are typed in on the kitchen screen (/kitchen).
+  var CHANNEL_LABELS = { website: "Website", mr_d: "Mr D", uber_eats: "Uber Eats" };
 
   async function orderAct(action, id, extra) {
     var res = await db.functions.invoke("order-admin", { body: Object.assign({ action: action, id: id }, extra || {}) });
@@ -937,7 +947,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     }
     if (o.status === "received") act("Start preparing", "", "set_status", { status: "preparing" });
     if (o.status === "preparing") act("Ready for collection", "", "set_status", { status: "ready" });
-    if (o.status === "ready") {
+    var platform = o.channel && o.channel !== "website";
+    if (o.status === "ready" && platform) act("Picked up by the driver", "", "collect", null, "Order #" + o.number + " collected.");
+    if (o.status === "ready" && !platform) {
       var codeId = "code-" + o.id;
       var input = h("input", { class: "input", id: codeId, inputmode: "numeric", autocomplete: "off", maxlength: "4", placeholder: "0000", "data-code-for": o.id, value: ordersCodes[o.id] || "",
         oninput: function () { ordersCodes[o.id] = this.value; } });
@@ -949,6 +961,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     }
     var payfast = o.payment_provider === "payfast";
     var refundIn = payfast ? "PayFast" : "Yoco";
+    if (platform) refundIn = CHANNEL_LABELS[o.channel];
     if (ORDER_ACTIVE.indexOf(o.status) >= 0) {
       var cancel = h("button", { class: "btn ghost", type: "button", text: "Cancel order", onclick: function () {
         if (!confirm("Cancel order #" + o.number + "? This doesn't refund the customer: do that in " + refundIn + ".")) return;
@@ -964,14 +977,14 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     }
     if (o.yoco_order_error) problems.push(h("p", { class: "notice", text: "Not recorded in Yoco: " + o.yoco_order_error }));
     if (o.lightspeed_error) problems.push(h("p", { class: "notice", text: "Lightspeed: " + o.lightspeed_error }));
-    if (lightspeedOn && ORDER_ACTIVE.indexOf(o.status) >= 0 && (!o.lightspeed_status || o.lightspeed_status === "failed")) {
+    if (!platform && lightspeedOn && ORDER_ACTIVE.indexOf(o.status) >= 0 && (!o.lightspeed_status || o.lightspeed_status === "failed")) {
       var toPos = h("button", { class: "btn ghost", type: "button", text: "Send to Lightspeed", onclick: function () {
         runOrderAct(toPos, "send_to_lightspeed", o.id, null, "Order #" + o.number + " sent to Lightspeed.");
       } });
       actions.appendChild(toPos);
     }
     var test = o.payment_mode === "test";
-    if (!payfast && !o.yoco_order_id && o.status !== "cancelled" && (o.yoco_order_error || test)) {
+    if (!platform && !payfast && !o.yoco_order_id && o.status !== "cancelled" && (o.yoco_order_error || test)) {
       var toYoco = h("button", { class: "btn ghost", type: "button", text: "Send to Yoco", onclick: function () {
         if (test && !confirm("Send this test order to Yoco? It creates a real open order there, marked unpaid, which you'll need to void.")) return;
         runOrderAct(toYoco, "send_to_yoco", o.id, null);
@@ -980,18 +993,20 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     }
     return h("li", { class: "order order-" + o.status }, [
       h("div", { class: "order-head" }, [
-        h("h3", {}, ["#" + o.number + " · " + o.customer_name])].concat(brandTags, [
+        h("h3", {}, ["#" + o.number + (platform ? " · " + CHANNEL_LABELS[o.channel] + " " + o.platform_ref : "") + (o.customer_name ? " · " + o.customer_name : "")])].concat(brandTags, [
+        platform ? h("span", { class: "tag", text: CHANNEL_LABELS[o.channel] }) : null,
         h("span", { class: "tag" + (o.status === "received" ? " sold" : ""), text: ORDER_LABELS[o.status] }),
         test ? h("span", { class: "tag", text: "Test" }) : null,
         payfast ? h("span", { class: "tag", text: "PayFast" }) : null,
         o.yoco_order_id ? h("span", { class: "tag", text: "In Yoco" }) : null,
         LIGHTSPEED_LABELS[o.lightspeed_status] ? h("span", { class: "tag", text: LIGHTSPEED_LABELS[o.lightspeed_status] }) : null
       ])),
-      h("p", { class: "hint", text: when + (o.customer_phone ? " · " + o.customer_phone : "") + " · " + o.customer_email }),
+      h("p", { class: "hint", text: when + (o.customer_phone ? " · " + o.customer_phone : "") + (o.customer_email ? " · " + o.customer_email : "") + (platform ? " · added on the kitchen screen" : "") }),
       h("ul", { class: "order-lines" }, lines.map(function (l) {
         return h("li", {}, [h("strong", { text: l.qty + " × " }), (mixed && l.brand ? brandInfo(l.brand).label + " · " : "") + l.name]);
       })),
-      h("p", { class: "order-total", text: "Total " + money(o.total) + (o.collect_from ? " · " + o.collect_from : "") })
+      o.kitchen_note ? h("p", { class: "notice", text: "Note: " + o.kitchen_note }) : null,
+      h("p", { class: "order-total", text: (platform ? "At our prices " : "Total ") + money(o.total) + (o.collect_from ? " · " + o.collect_from : "") })
     ].concat(problems, [actions.children.length ? actions : null]));
   }
 
@@ -1011,7 +1026,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     box.appendChild(h("div", { class: "scope-switch", role: "group", "aria-label": "Which orders to show" }, [
       h("span", { class: "hint", text: "Show orders for" }),
       scopeBtn("one", brandInfo(state.brand).label + " only"),
-      scopeBtn("both", "Both stores")
+      scopeBtn("both", "Both stores"),
+      h("a", { class: "btn small ghost", href: KITCHEN_URL, text: "Open the kitchen screen" })
     ]));
     var active = ordersRows.filter(function (o) { return ORDER_ACTIVE.indexOf(o.status) >= 0; })
       .sort(function (a, b) { return new Date(a.created_at) - new Date(b.created_at); });
@@ -1632,6 +1648,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     box.appendChild(yocoConnection(st, conn));
     box.appendChild(yocoSync(st, conn));
     box.appendChild(yocoMatching());
+    box.appendChild(kitchenCard());
     box.appendChild(lightspeedCard());
     box.appendChild(xeroCard());
     box.appendChild(payfastPayments(st, conn));
@@ -2013,6 +2030,68 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     } }) : null;
     kids.push(h("div", { class: "inline" }, [saveApp, connect, off]));
     return yocoCard("Xero", kids);
+  }
+
+  // ---------- Settings: kitchen screen logins ----------
+  // The kitchen screen (/kitchen) shows orders from the website, Mr D and Uber Eats. Admins can use it; so can kitchen
+  // logins, which can't open anything else. One list for both brands: it's one kitchen.
+  var kitchenState = null;
+
+  async function loadKitchenStaff() {
+    kitchenState = { loading: true };
+    var res = await db.from("kitchen_staff").select("user_id, email, added_at").order("email");
+    kitchenState = res.error ? { error: "Couldn't load the kitchen logins: " + res.error.message } : { rows: res.data };
+    drawYoco();
+  }
+
+  async function kitchenCall(action, extra) {
+    var res = await db.functions.invoke("kitchen", { body: Object.assign({ action: action }, extra || {}) });
+    if (res.error) {
+      var detail = null;
+      try { detail = await res.error.context.json(); } catch (e) {}
+      throw new Error((detail && detail.error) || "Couldn't reach the server. Try again in a moment.");
+    }
+    if (!res.data || !res.data.ok) throw new Error((res.data && res.data.error) || "That didn't work. Try again.");
+    return res.data;
+  }
+
+  function kitchenCard() {
+    var title = "Kitchen screen";
+    if (!kitchenState) { loadKitchenStaff(); return yocoCard(title, [h("p", { text: "Loading…" })]); }
+    if (kitchenState.loading) return yocoCard(title, [h("p", { text: "Loading…" })]);
+    if (kitchenState.error) return yocoCard(title, [h("p", { class: "notice", text: kitchenState.error })]);
+    var kids = [
+      h("p", { class: "yoco-status" }, ["Orders from the website, Mr D and Uber Eats, for both brands, on one screen: ",
+        h("a", { href: KITCHEN_URL, text: "open the kitchen screen" }), "."]),
+      h("p", { class: "hint", text: "Mr D and Uber Eats orders are typed in on the screen, with the items from Yoco, until those platforms can send them to us. Admins can use it. Add a kitchen login for the tablet in the kitchen: it opens the kitchen screen and nothing else." })
+    ];
+    var rows = kitchenState.rows || [];
+    if (rows.length) {
+      kids.push(h("ul", { class: "kitchen-staff" }, rows.map(function (r) {
+        var remove = h("button", { class: "btn ghost", type: "button", text: "Remove", onclick: function () {
+          if (!confirm("Remove " + r.email + "'s kitchen login? They won't be able to open the kitchen screen.")) return;
+          remove.disabled = true;
+          kitchenCall("remove_staff", { userId: r.user_id }).then(function () { toast("Kitchen login removed."); loadKitchenStaff(); })
+            .catch(function (e) { toast(e.message, true); remove.disabled = false; });
+        } });
+        return h("li", { class: "inline" }, [h("span", { text: r.email }), remove]);
+      })));
+    } else {
+      kids.push(h("p", { class: "hint", text: "No kitchen logins yet." }));
+    }
+    var email = h("input", { class: "input", id: "kitchen-email", type: "email", autocomplete: "off", spellcheck: "false", placeholder: "kitchen@example.com" });
+    var add = h("button", { class: "btn", type: "submit", text: "Add kitchen login" });
+    kids.push(h("form", { class: "fld", novalidate: true, onsubmit: function (e) {
+      e.preventDefault();
+      var value = email.value.trim();
+      if (!value) { toast("Type the email address first.", true); email.focus(); return; }
+      add.disabled = true;
+      kitchenCall("invite_staff", { email: value }).then(function (res) {
+        toast(res.invited ? "Invite sent to " + value + ". They set a password from the email." : value + " can now use the kitchen screen with their login.");
+        loadKitchenStaff();
+      }).catch(function (e) { toast(e.message, true); add.disabled = false; });
+    } }, [h("label", { for: "kitchen-email", text: "Email for a new kitchen login" }), h("div", { class: "inline" }, [email, add])]));
+    return yocoCard(title, kids);
   }
 
   // ---------- Settings: the kitchen's Lightspeed K-Series POS ----------

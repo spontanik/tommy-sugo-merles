@@ -1,0 +1,162 @@
+// Called by the kitchen display (admin.spontanik.co.za/kitchen) and by the kitchen logins card in /admin Settings.
+// Kitchen logins and admins can use the screen; only admins can add or remove kitchen logins.
+// Deploy with verify_jwt off: the session is checked below.
+import { adminClient } from "../_shared/yoco.ts";
+import { CORS, reply } from "../_shared/orders.ts";
+import { BACK, cleanRef, cleanText, FORWARD, KitchenError, PLATFORMS, priceQuickAdd } from "../_shared/kitchen.ts";
+
+const BRANDS = ["tommy", "merles"];
+// Invites land on the admin page, which can set a password. It sends kitchen logins on to the kitchen screen.
+const INVITE_TO = "https://admin.spontanik.co.za/";
+
+function randomHex(bytes: number) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes))).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return reply({ ok: false, error: "Use POST." }, 405);
+
+  const db = adminClient();
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: auth, error: authError } = token ? await db.auth.getUser(token) : { data: null, error: true };
+  if (authError || !auth?.user) return reply({ ok: false, error: "Please sign in again." }, 401);
+  const userId = auth.user.id;
+  const [{ data: admin }, { data: staff }] = await Promise.all([
+    db.from("admins").select("user_id").eq("user_id", userId).maybeSingle(),
+    db.from("kitchen_staff").select("user_id").eq("user_id", userId).maybeSingle(),
+  ]);
+  if (!admin && !staff) return reply({ ok: false, error: "This login can't use the kitchen screen." }, 403);
+
+  const body = await req.json().catch(() => ({}));
+  const action = String(body.action ?? "");
+
+  try {
+    switch (action) {
+      case "add_order": return await addOrder(db, userId, body);
+      case "set_status": case "back": case "collect": case "cancel": return await changeOrder(db, action, body);
+      case "invite_staff": case "remove_staff":
+        if (!admin) return reply({ ok: false, error: "Only an admin can change kitchen logins." }, 403);
+        return action === "invite_staff" ? await inviteStaff(db, userId, body) : await removeStaff(db, body);
+      default:
+        return reply({ ok: false, error: "Unknown action." }, 400);
+    }
+  } catch (e) {
+    if (e instanceof KitchenError) return reply({ ok: false, error: e.message });
+    console.error(JSON.stringify({ action, outcome: "failed", reason: (e as Error).message }));
+    return reply({ ok: false, error: "Something went wrong. Try again in a moment." }, 500);
+  }
+});
+
+// deno-lint-ignore no-explicit-any
+type Db = any;
+
+// A Mr D or Uber Eats order, typed in from the platform's tablet. It's paid on the platform, so it goes straight to
+// the kitchen as received. A test order is marked so it stays out of the reports.
+async function addOrder(db: Db, userId: string, body: Record<string, unknown>) {
+  const channel = String(body.channel);
+  if (!PLATFORMS.includes(channel as never)) throw new KitchenError("Choose Mr D or Uber Eats.");
+  const brand = String(body.brand);
+  if (!BRANDS.includes(brand)) throw new KitchenError("Choose Tommy Sugo or Merle's.");
+  const ref = cleanRef(body.platformRef);
+  const lines = Array.isArray(body.lines) ? body.lines : [];
+
+  const ids = [...new Set(lines.map((l) => String(l?.variantId)))];
+  const { data: rows, error } = await db.from("yoco_catalogue")
+    .select("yoco_id, kind, sku, name, option_label, price, is_available, modifier_groups")
+    .eq("brand", brand).in("yoco_id", ids.slice(0, 50));
+  if (error) throw new Error("Couldn't read the Yoco catalogue: " + error.message);
+  const { lines: priced, totalCents } = priceQuickAdd(lines, rows, brand);
+
+  const now = new Date().toISOString();
+  const { data: order, error: saveError } = await db.from("orders").insert({
+    brand,
+    brands: [brand],
+    channel,
+    platform_ref: ref,
+    status: "received",
+    paid_at: now,
+    access_token: randomHex(32),
+    collection_code: "0000", // not used: the platform's driver collects
+    customer_name: cleanText(body.customerName, 80) ?? "",
+    customer_email: null,
+    kitchen_note: cleanText(body.note, 300),
+    total: totalCents / 100,
+    payment_mode: body.test === true ? "test" : "live",
+    added_by: userId,
+  }).select("id, number").single();
+  if (saveError) {
+    if (saveError.code === "23505") throw new KitchenError(`That ${channel === "mr_d" ? "Mr D" : "Uber Eats"} order is already on the screen.`);
+    throw new Error("Couldn't save the order: " + saveError.message);
+  }
+  const saved = await db.from("order_lines").insert(priced.map((l) => ({ ...l, order_id: order.id })));
+  if (saved.error) {
+    await db.from("orders").delete().eq("id", order.id);
+    throw new Error("Couldn't save the order's items: " + saved.error.message);
+  }
+  console.log(JSON.stringify({ action: "add_order", order: order.id, channel, lines: priced.length }));
+  return reply({ ok: true, id: order.id, number: order.number });
+}
+
+async function changeOrder(db: Db, action: string, body: Record<string, unknown>) {
+  const { data: order, error } = await db.from("orders").select("id, status, channel, collection_code").eq("id", String(body.id)).maybeSingle();
+  if (error || !order) throw new KitchenError("We can't find that order.");
+
+  // Only moves on if the order is still where the screen thought it was, in case two screens are open.
+  const move = async (from: string[], changes: object) => {
+    const { data, error } = await db.from("orders").update(changes).eq("id", order.id).in("status", from).select("id").maybeSingle();
+    if (error) throw new Error("Couldn't update the order: " + error.message);
+    return reply(data ? { ok: true } : { ok: false, error: "Someone else has just updated this order." });
+  };
+
+  switch (action) {
+    case "set_status": {
+      const step = FORWARD[String(body.status)];
+      if (!step) throw new KitchenError("That isn't a step this order can move to.");
+      return await move([step.from], { status: body.status, [step.at]: new Date().toISOString() });
+    }
+    case "back": {
+      const step = BACK[order.status];
+      if (!step) throw new KitchenError("This order can't go back a step.");
+      return await move([order.status], { status: step.to, [step.clear]: null });
+    }
+    case "collect": {
+      // A website customer shows their code. A platform's driver has the platform's order number instead.
+      if (order.channel === "website" && String(body.code ?? "").trim() !== order.collection_code) {
+        throw new KitchenError("That code doesn't match this order.");
+      }
+      return await move(["ready"], { status: "collected", collected_at: new Date().toISOString() });
+    }
+    case "cancel": {
+      // Website orders are cancelled in /admin, where the refund is explained. Here: a platform order typed in by mistake,
+      // or cancelled on the platform.
+      if (order.channel === "website") throw new KitchenError("Cancel website orders on the admin Orders tab.");
+      return await move(["received", "preparing", "ready"], { status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: "staff" });
+    }
+  }
+  throw new KitchenError("Unknown action.");
+}
+
+async function inviteStaff(db: Db, adminId: string, body: Record<string, unknown>) {
+  const email = String(body.email ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new KitchenError("Type a valid email address.");
+  const { data: existing, error } = await db.rpc("kitchen_user_id", { p_email: email });
+  if (error) throw new Error("Couldn't look the login up: " + error.message);
+  let userId = existing as string | null;
+  let invited = false;
+  if (!userId) {
+    const res = await db.auth.admin.inviteUserByEmail(email, { redirectTo: INVITE_TO });
+    if (res.error) throw new Error("Couldn't send the invite: " + res.error.message);
+    userId = res.data.user.id;
+    invited = true;
+  }
+  const saved = await db.from("kitchen_staff").upsert({ user_id: userId, email, added_by: adminId }, { onConflict: "user_id" });
+  if (saved.error) throw new Error("Couldn't save the kitchen login: " + saved.error.message);
+  return reply({ ok: true, invited });
+}
+
+async function removeStaff(db: Db, body: Record<string, unknown>) {
+  const { error } = await db.from("kitchen_staff").delete().eq("user_id", String(body.userId));
+  if (error) throw new Error("Couldn't remove the kitchen login: " + error.message);
+  return reply({ ok: true });
+}

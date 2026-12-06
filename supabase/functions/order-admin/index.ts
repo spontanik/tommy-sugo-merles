@@ -39,7 +39,8 @@ Deno.serve(async (req) => {
       return await move([step.from], { status: body.status, [step.at]: new Date().toISOString() });
     }
     case "collect": {
-      if (String(body.code ?? "").trim() !== order.collection_code) {
+      // A platform's driver has the platform's order number, not a collection code.
+      if (order.channel === "website" && String(body.code ?? "").trim() !== order.collection_code) {
         return reply({ ok: false, error: "That code doesn't match this order." });
       }
       return await move(["ready"], { status: "collected", collected_at: new Date().toISOString() });
@@ -55,16 +56,19 @@ Deno.serve(async (req) => {
       return reply({ ok: true });
     }
     case "resend_email":
+      if (!order.customer_email) return reply({ ok: false, error: "This order has no email address." });
       if (order.status === "pending_payment") return reply({ ok: false, error: "This order hasn't been paid." });
       await sendOrderEmail(db, order);
       return reply({ ok: true });
     case "send_to_yoco":
+      if (order.channel !== "website") return reply({ ok: false, error: "Only website orders are sent to Yoco." });
       if (order.payment_provider === "payfast") return reply({ ok: false, error: "PayFast orders aren't sent to Yoco: Yoco is only for events." });
       if (order.yoco_order_id) return reply({ ok: false, error: "This order is already in Yoco." });
       if (order.status === "pending_payment") return reply({ ok: false, error: "This order hasn't been paid." });
       await recordInYoco(db, order);
       return reply({ ok: true });
     case "send_to_lightspeed": {
+      if (order.channel !== "website") return reply({ ok: false, error: "Only website orders are sent to Lightspeed." });
       if (order.status === "pending_payment") return reply({ ok: false, error: "This order hasn't been paid." });
       if (order.status === "cancelled") return reply({ ok: false, error: "This order is cancelled." });
       if (["sent", "in_pos", "ready", "closed"].includes(order.lightspeed_status)) {
