@@ -5,10 +5,12 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.95.0";
 import { getSecret, setSecret } from "./yoco.ts";
 import { changesTo, everyDay, hoursOf, itemsIn, menuKey, ourMenu, previewKey, theirItems, uberMenu } from "./uber-menu.ts";
 import { DECLINE_REASONS, itemCodes, readOrder, stateOf } from "./uber-order.ts";
+import { readConnection, readPrepMinutes, readStatus, type StoreConnection, type StoreStatus } from "./uber-store.ts";
 
 // Where Uber sends the store owner back after they allow access. It must be listed exactly like this in the Uber app.
 export const UBER_REDIRECT = "https://admin.spontanik.co.za/";
 const SCOPES = "eats.store eats.order eats.store.orders.read";
+const PAUSE_SCOPE = "eats.store.status.write";
 const MERCHANT_SCOPE = "eats.pos_provisioning";
 
 // A test app only works with Uber's sandbox addresses, and a live app only with the real ones.
@@ -77,7 +79,14 @@ async function appToken(db: SupabaseClient, conn: Connection, renew = false) {
     const saved = await getSecret(db, conn.brand, "uber_access_token");
     if (saved) return saved;
   }
-  const { token, expiresIn } = await tokenRequest(db, conn, { grant_type: "client_credentials", scope: SCOPES });
+  const ask = (scope: string) => tokenRequest(db, conn, { grant_type: "client_credentials", scope });
+  // Uber refuses the whole token when the app lacks one permission. Orders and menus mustn't stop because pausing isn't
+  // allowed, so then it's left out, and asked for again a day later.
+  const { token, expiresIn } = await ask(SCOPES + " " + PAUSE_SCOPE).catch(async (e) => {
+    if (!(e instanceof UberError) || ![400, 403].includes(e.status)) throw e;
+    const less = await ask(SCOPES);
+    return { ...less, expiresIn: Math.min(less.expiresIn, 86400) };
+  });
   await setSecret(db, conn.brand, "uber_access_token", token);
   const keep = Math.max(60, expiresIn > 2 * 86400 ? expiresIn - 86400 : expiresIn - 300);
   await db.from("uber_connection").update({ token_expires_at: new Date(Date.now() + keep * 1000).toISOString() }).eq("brand", conn.brand);
@@ -143,6 +152,40 @@ export async function linkStore(db: SupabaseClient, brand: string, storeId: stri
 
 export const pauseStore = (db: SupabaseClient, brand: string, storeId: string) =>
   api(db, brand, "PATCH", `/v1/eats/stores/${storeId}/pos_data`, { integration_enabled: false });
+
+// Takes our app off the store altogether. Uber only lets the store's owner do this, so it needs their sign-in.
+export const removeStore = (db: SupabaseClient, brand: string, storeId: string, merchantToken: string) =>
+  api(db, brand, "DELETE", `/v1/eats/stores/${storeId}/pos_data`, undefined, merchantToken);
+
+// Uber's record of our app's connection to the store. Null when there isn't one.
+export async function storeConnection(db: SupabaseClient, brand: string, storeId: string): Promise<StoreConnection | null> {
+  const conn = await uberConnection(db, brand);
+  try {
+    return readConnection(await api(db, brand, "GET", `/v1/eats/stores/${storeId}/pos_data`), conn.client_id);
+  } catch (e) {
+    if (e instanceof UberError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+// ---------- Opening, pausing and preparation time ----------
+const storePath = (storeId: string) => `/v1/delivery/store/${storeId}`;
+
+export async function storeStatus(db: SupabaseClient, brand: string, storeId: string): Promise<StoreStatus> {
+  const status = readStatus(await api(db, brand, "GET", storePath(storeId) + "/status"));
+  if (!status) throw new UberError("Uber's reply didn't say whether the store is open.");
+  return status;
+}
+
+export const pauseOrders = (db: SupabaseClient, brand: string, storeId: string, until: string) =>
+  api(db, brand, "POST", storePath(storeId) + "/update-store-status", { status: "OFFLINE", is_offline_until: until, reason: "Paused by the kitchen" });
+export const openStore = (db: SupabaseClient, brand: string, storeId: string) =>
+  api(db, brand, "POST", storePath(storeId) + "/update-store-status", { status: "ONLINE", reason: "Opened by the kitchen" });
+
+export const prepMinutes = async (db: SupabaseClient, brand: string, storeId: string) =>
+  readPrepMinutes(await api(db, brand, "GET", storePath(storeId)));
+export const setPrepTime = (db: SupabaseClient, brand: string, storeId: string, seconds: number) =>
+  api(db, brand, "POST", storePath(storeId) + "/update-store-prep-time", { default_prep_time: seconds });
 
 // ---------- The menu ----------
 const MENU_MS = 45000; // a whole menu takes Uber longer than an order

@@ -5,7 +5,10 @@ import { adminClient } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
 import { BACK, cleanRef, cleanText, FORWARD, KitchenError, PLATFORMS, priceQuickAdd } from "../_shared/kitchen.ts";
 import { DECLINE_REASONS, stateOf } from "../_shared/uber-order.ts";
-import { fetchOrder, saveUberOrder, tellAccepted, tellCancelled, tellReady, UberError } from "../_shared/uber.ts";
+import {
+  fetchOrder, openStore, pauseOrders, prepMinutes, saveUberOrder, setPrepTime, storeStatus, tellAccepted, tellCancelled, tellReady, UberError,
+} from "../_shared/uber.ts";
+import { MAX_PREP_MINUTES, pauseUntil, prepSeconds } from "../_shared/uber-store.ts";
 
 const BRANDS = ["tommy", "merles"];
 // Invites land on the admin page, which can set a password. It sends kitchen logins on to the kitchen screen.
@@ -37,6 +40,8 @@ Deno.serve(async (req) => {
     switch (action) {
       case "add_order": return await addOrder(db, userId, body);
       case "set_status": case "back": case "collect": case "cancel": case "accept": case "tell_ready": return await changeOrder(db, action, body);
+      case "uber_stores": return await uberStores(db);
+      case "uber_pause": case "uber_open": case "uber_prep": return await changeUberStore(db, userId, action, body);
       case "invite_staff": case "remove_staff":
         if (!admin) return reply({ ok: false, error: "Only an admin can change kitchen logins." }, 403);
         return action === "invite_staff" ? await inviteStaff(db, userId, body) : await removeStaff(db, body);
@@ -201,6 +206,51 @@ async function sendReady(db: Db, brand: string, orderId: string, uberId: string)
   const { error } = await db.from("orders").update(problem ? { platform_error: problem } : { platform_state: "ready", platform_error: null }).eq("id", orderId);
   if (error) console.error(JSON.stringify({ uber: "couldn't save what Uber said", order: orderId, reason: error.message }));
   return !problem;
+}
+
+// The Uber Eats stores whose orders come to this screen, and whether each is taking orders. One that Uber can't tell us
+// about still shows, with the reason.
+async function uberStores(db: Db) {
+  const { data, error } = await db.from("uber_stores").select("store_id, name, brand").not("linked_at", "is", null).order("name");
+  if (error) throw new Error("Couldn't read the stores: " + error.message);
+  const stores = await Promise.all(data.map(async (s: { store_id: string; name: string; brand: string }) => {
+    const [status, prep] = await Promise.allSettled([storeStatus(db, s.brand, s.store_id), prepMinutes(db, s.brand, s.store_id)]);
+    return {
+      id: s.store_id,
+      name: s.name,
+      brand: s.brand,
+      status: status.status === "fulfilled" ? status.value : null,
+      prep: prep.status === "fulfilled" ? prep.value : null,
+      error: status.status === "rejected" ? (status.reason as Error).message : null,
+    };
+  }));
+  return reply({ ok: true, stores });
+}
+
+// Only stores linked to this screen: the kitchen has no business changing any other.
+async function changeUberStore(db: Db, userId: string, action: string, body: Record<string, unknown>) {
+  const { data: store, error } = await db.from("uber_stores").select("store_id, brand").eq("store_id", String(body.storeId ?? ""))
+    .not("linked_at", "is", null).maybeSingle();
+  if (error) throw new Error("Couldn't read the store: " + error.message);
+  if (!store) throw new KitchenError("That store isn't linked to the kitchen screen.");
+  try {
+    if (action === "uber_open") {
+      await openStore(db, store.brand, store.store_id);
+    } else if (action === "uber_pause") {
+      const until = pauseUntil(String(body.until ?? ""));
+      if (!until) throw new KitchenError("Choose how long to pause for.");
+      await pauseOrders(db, store.brand, store.store_id, until);
+    } else {
+      const seconds = prepSeconds(body.minutes);
+      if (!seconds) throw new KitchenError(`A preparation time is from 1 to ${MAX_PREP_MINUTES} minutes.`);
+      await setPrepTime(db, store.brand, store.store_id, seconds);
+    }
+  } catch (e) {
+    if (e instanceof UberError) throw new KitchenError(`${e.message} Try again, or use the Uber Eats tablet.`);
+    throw e;
+  }
+  console.log(JSON.stringify({ action, store: store.store_id, by: userId }));
+  return reply({ ok: true });
 }
 
 async function inviteStaff(db: Db, adminId: string, body: Record<string, unknown>) {

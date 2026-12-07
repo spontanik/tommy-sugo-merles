@@ -4,8 +4,8 @@
 import { adminClient, BRANDS, getSecret, setSecret } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
 import {
-  checkApp, clearMenu, exchangeMerchantCode, linkStore, listStores, merchantSignInUrl, pauseStore, previewMenu, publishMenu, readOurMenu,
-  UBER_REDIRECT, uberConnection,
+  checkApp, clearMenu, exchangeMerchantCode, linkStore, listStores, merchantSignInUrl, pauseStore, prepMinutes, previewMenu, publishMenu,
+  readOurMenu, removeStore, storeConnection, storeStatus, UBER_REDIRECT, uberConnection, UberError,
 } from "../_shared/uber.ts";
 import { menuKey } from "../_shared/uber-menu.ts";
 
@@ -182,6 +182,38 @@ Deno.serve(async (req) => {
         await pauseStore(db, brand, id);
         const { error } = await db.from("uber_stores").update({ linked_at: null }).eq("store_id", id);
         if (error) throw new Error("Uber stopped sending orders, but that couldn't be saved here: " + error.message);
+        return reply({ ok: true });
+      }
+
+      case "store_check": {
+        // What Uber says about the store. Only reads. Each part can fail by itself: a test app can't see everything.
+        const { store_id: id } = await ourStore();
+        const ask = async <T>(what: Promise<T>) => {
+          try { return { value: await what }; } catch (e) { return { error: (e as Error).message }; }
+        };
+        const [connection, status, prep] = await Promise.all([
+          ask(storeConnection(db, brand, id)), ask(storeStatus(db, brand, id)), ask(prepMinutes(db, brand, id)),
+        ]);
+        return reply({ ok: true, connection, status, prep });
+      }
+
+      case "remove_store": {
+        const { store_id: id } = await ourStore();
+        const token = await merchantToken((await uberConnection(db, brand)).merchant_until);
+        if (!token) return reply({ ok: false, error: "Uber only lets the store's owner do this. Press Sign in to Uber Eats first, then try again." });
+        // Once our app is off the store, it can't tell Uber about an order any more.
+        const busy = await db.from("orders").select("id").eq("brand", brand).not("platform_order_id", "is", null)
+          .in("status", ["received", "preparing", "ready"]).limit(1);
+        if (busy.error) throw new Error("Couldn't check for orders in the kitchen: " + busy.error.message);
+        if (busy.data.length) return reply({ ok: false, error: "There's still an Uber Eats order for this brand in the kitchen. Finish it first." });
+        try {
+          await removeStore(db, brand, id, token);
+        } catch (e) {
+          // Already off it, so only our own list is behind.
+          if (!(e instanceof UberError) || e.status !== 404) throw e;
+        }
+        const { error } = await db.from("uber_stores").delete().eq("store_id", id).eq("brand", brand);
+        if (error) throw new Error("Our app is off the store on Uber, but that couldn't be saved here: " + error.message);
         return reply({ ok: true });
       }
 
