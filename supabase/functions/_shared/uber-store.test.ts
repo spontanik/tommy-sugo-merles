@@ -24,6 +24,8 @@ test("a store's status says why it's closed and whether it can be opened", () =>
   assert.equal(readStatus({ status: "OFFLINE", offline_reason: "OUT_OF_MENU_HOURS" })?.canOpen, false);
   assert.deepEqual(readStatus({ status: "OFFLINE", offline_reason: "something new", is_offline_until: "string" }),
     { open: false, why: "Not taking orders", canOpen: true, until: null });
+  assert.deepEqual(readStatus({ status: "OFFLINE", offline_reason: "INVISIBLE", is_offline_until: "2099-12-31T23:59:59Z" }),
+    { open: false, why: "Hidden by Uber Eats", canOpen: false, until: null });
   assert.equal(readStatus(null), null);
   assert.equal(readStatus({}), null);
 });
