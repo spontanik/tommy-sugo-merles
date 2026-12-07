@@ -86,6 +86,14 @@ async function handle(db: ReturnType<typeof adminClient>, brand: string, event: 
       for (const id of event.orderIds) if (await cancelledByUber(db, id)) return "cancelled";
       return "not in the kitchen";
     }
+    case "store.deprovisioned": {
+      // Our app was taken off a store, here or in Uber Eats Manager. Its orders won't come any more, so don't say they do.
+      const ids = [event.storeId, ...event.orderIds].filter((id): id is string => !!id);
+      const { data, error } = await db.from("uber_stores").update({ linked_at: null }).eq("brand", brand).in("store_id", ids)
+        .not("linked_at", "is", null).select("store_id");
+      if (error) throw new Error("Couldn't unlink the store: " + error.message);
+      return data.length ? "store unlinked" : "noted";
+    }
     default:
       return "noted";
   }

@@ -2165,7 +2165,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   }
 
   function uberStore(s) {
-    var name = s.name || s.store_id, other = otherBrand();
+    var name = s.name || s.store_id, other = otherBrand(), says = h("ul", { class: "hint", "aria-live": "polite" });
     return h("li", { class: "fld" }, [
       h("p", { class: "yoco-status", text: name + (s.linked_at ? " · linked " + when(s.linked_at) : " · not linked") }),
       h("div", { class: "inline" }, [s.linked_at
@@ -2178,8 +2178,35 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         h("button", { class: "btn ghost", type: "button", text: "Publish our menu", onclick: function () { openUberMenu(s); } }),
         h("span", { class: "hint", text: !s.menu_published_at ? "Our menu hasn't been published here."
           : "Menu published " + when(s.menu_published_at) + (s.menu_changed ? ". It has changed since." : ". Nothing has changed since.") })
-      ])
+      ]),
+      h("div", { class: "inline" }, [
+        checkButton(s, says),
+        uberButton("Remove from Uber", " ghost", "remove_store", { storeId: s.store_id }, name + " is removed from our Uber app.",
+          "Remove " + name + " from our Uber app? " + (s.linked_at ? "Its orders stop coming to the kitchen screen. " : "") + "We can't see the store or change its menu after that, until its owner signs in here again. The store itself stays on Uber Eats.")
+      ]),
+      says
     ]);
+  }
+
+  // Reads what Uber has for the store: who handles its orders, whether it's open, and its preparation time.
+  function checkButton(s, says) {
+    var b = h("button", { class: "btn ghost", type: "button", text: "Check on Uber", onclick: function () {
+      b.disabled = true;
+      says.replaceChildren(h("li", { text: "Asking Uber…" }));
+      uber("store_check", { storeId: s.store_id }).then(function (res) {
+        function line(label, part, text) { return h("li", { text: label + ": " + (part.error ? "Uber didn't say. " + part.error : text(part.value)) }); }
+        says.replaceChildren(
+          line("Orders", res.connection, function (c) {
+            return !c ? "our app isn't connected to this store."
+              : (c.manager === "us" ? "our app handles them" : c.manager === "other" ? "another app handles them" : "no app handles them")
+                + (c.pending ? ", waiting for Uber to confirm" : "") + ". Uber " + (c.sendsOrders ? "sends" : "doesn't send") + " them to us.";
+          }),
+          line("Now", res.status, function (v) { return v.open ? "open." : v.why + (v.until ? " until " + when(v.until) : "") + "."; }),
+          line("Usual preparation time", res.prep, function (v) { return v ? v + " minutes." : "not set." ; })
+        );
+      }).catch(function (e) { says.replaceChildren(); toast(e.message, true); }).then(function () { b.disabled = false; });
+    } });
+    return b;
   }
 
   // Publishing replaces the store's whole menu on Uber, so this shows every change first. The key it gets with them goes
