@@ -2212,7 +2212,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   // Publishing replaces the store's whole menu on Uber, so this shows every change first. The key it gets with them goes
   // back with Publish, and the backend refuses if either menu has changed in between.
   var uberMenuDlg = null;
-  var rand = function (cents) { return money(cents / 100); };
+  var fromCents = function (cents) { return money(cents / 100); };
   function uberHours(hours) {
     var groups = [];
     hours.forEach(function (d) {
@@ -2245,12 +2245,12 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
           : nothing ? "Uber Eats already matches our menu: " + plural(res.items, "item") + "."
           : plural(res.items, "item") + " to publish: " + c.added.length + " new, " + c.changed.length + " changed, " + c.unchanged + " the same. " + c.removed.length + " on Uber Eats now would be removed." }),
         c.removed.length ? h("div", { class: "notice" }, [h("p", { text: "These are on Uber Eats but not on our online menu. Publishing removes them:" }),
-          h("ul", { class: "menu-diff" }, c.removed.map(function (x) { return h("li", { text: x.name + " " + rand(x.cents) }); }))]) : null,
+          h("ul", { class: "menu-diff" }, c.removed.map(function (x) { return h("li", { text: x.name + " " + fromCents(x.cents) }); }))]) : null,
         fold("Changed (" + c.changed.length + ")", c.changed.map(function (x) {
-          return x.name + ": " + [x.was !== null ? "called “" + x.was + "” on Uber Eats now" : "", x.price ? "price " + rand(x.price[0]) + " → " + rand(x.price[1]) : "",
+          return x.name + ": " + [x.was !== null ? "called “" + x.was + "” on Uber Eats now" : "", x.price ? "price " + fromCents(x.price[0]) + " → " + fromCents(x.price[1]) : "",
             x.description ? "description" : "", x.choices ? "choices" : ""].filter(Boolean).join(", ");
         }), true),
-        fold("New (" + c.added.length + ")", c.added.map(function (x) { return x.name + " " + rand(x.cents); }), c.added.length < 15),
+        fold("New (" + c.added.length + ")", c.added.map(function (x) { return x.name + " " + fromCents(x.cents); }), c.added.length < 15),
         fold("Not published (" + res.skipped.length + ")", res.skipped.map(function (x) { return x.name + ": " + x.why.charAt(0).toLowerCase() + x.why.slice(1); })),
         fold("No photo (" + c.noPhoto.length + ")", c.noPhoto),
         fold("No item code, so their sales won't match Yoco and Xero (" + c.noCode.length + ")", c.noCode),
