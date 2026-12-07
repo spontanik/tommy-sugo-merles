@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<title>Kitchen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&display=swap">
+<style>
+/* The kitchen screen: orders from the website, Mr D and Uber Eats, on a tablet or TV in the kitchen. Dark, large and
+   high-contrast, to read from a step back. */
+:root {
+  --ground: #000;
+  --raised: #161616;
+  --line: #3a3a3a;
+  --ink: #f2f2f2;
+  --muted: #a8a8a6;
+  --new: #ffd23f;      /* waiting to be started */
+  --late: #ff5a4e;     /* waiting too long */
+  --ready: #4fd18b;
+  --sans: Archivo, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; border-radius: 0; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); font: 400 16px/1.4 var(--sans); }
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--new); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; line-height: 1.1; font-weight: 800; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 18px; border: 2px solid var(--ink); background: var(--ink); color: #000; font-weight: 800; cursor: pointer; text-decoration: none; touch-action: manipulation; }
+.btn:not(:disabled):hover { background: #000; color: var(--ink); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.ghost:not(:disabled):hover { background: var(--ink); color: #000; }
+.btn.go { background: var(--new); border-color: var(--new); }
+.btn.done { background: var(--ready); border-color: var(--ready); }
+.btn.go:not(:disabled):hover, .btn.done:not(:disabled):hover { background: #000; color: var(--ink); }
+.btn.big { min-height: 56px; font-size: 18px; flex: 1 1 auto; }
+.btn:disabled { opacity: .4; cursor: default; }
+.linkish { background: none; border: 0; padding: 0 4px; min-height: 44px; text-decoration: underline; cursor: pointer; color: var(--muted); font-size: 14px; }
+.input { width: 100%; min-height: 48px; padding: 8px 12px; border: 2px solid var(--ink); background: #000; color: var(--ink); }
+textarea.input { min-height: 72px; resize: vertical; }
+.fld { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fld label, .lbl { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.hint { font-size: 14px; color: var(--muted); margin: 0; }
+.err { font-weight: 700; color: var(--late); margin: 0; }
+
+/* Sign-in */
+.login { max-width: 420px; margin: 64px auto; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
+.login h1 { font-size: 44px; }
+
+/* Top bar */
+.bar { position: sticky; top: 0; z-index: 5; background: #000; border-bottom: 2px solid var(--line); }
+.bar-in { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 10px 16px; }
+.bar h1 { font-size: 26px; }
+.clock { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bar .grow { flex: 1 1 auto; }
+.bar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.gone { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; background: var(--late); color: #000; font-weight: 800; font-size: 20px; padding: 8px 16px; border-top: 2px solid #000; }
+.gone .btn { background: #000; border-color: #000; color: var(--ink); }
+.accept-by { font-weight: 800; margin: 0; color: var(--new); font-variant-numeric: tabular-nums; }
+.accept-by.late { color: var(--late); }
+.offline { background: var(--late); color: #000; font-weight: 800; padding: 8px 16px; }
+
+/* The three columns: New, Preparing, Ready */
+.board { display: grid; grid-template-columns: 1fr; gap: 16px; padding: 16px; }
+@media (min-width: 900px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
+.col h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 22px; text-transform: uppercase; letter-spacing: .06em; padding-bottom: 8px; border-bottom: 6px solid var(--line); }
+.col.new h2 { border-color: var(--new); }
+.col.ready h2 { border-color: var(--ready); }
+.col h2 .n { font-size: 18px; color: var(--muted); }
+.cards { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.empty { color: var(--muted); margin: 12px 0 0; }
+
+.card { background: var(--raised); border: 2px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.card.fresh { border-color: var(--new); animation: pulse 1s ease-in-out 6; }
+@keyframes pulse { 50% { border-color: var(--raised); } }
+@media (prefers-reduced-motion: reduce) { .card.fresh { animation: none; } }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ref { font-size: 28px; font-weight: 800; line-height: 1; overflow-wrap: anywhere; min-width: 0; }
+.ref small { display: block; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 4px; }
+.age { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.age.warn { color: var(--new); }
+.age.late { color: var(--late); }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.tag { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; padding: 3px 7px; border: 2px solid var(--ink); white-space: nowrap; }
+.tag.solid { background: var(--ink); color: #000; }
+.tag.test { border-color: var(--new); color: var(--new); }
+.who { font-size: 16px; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+.lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 20px; line-height: 1.25; }
+.lines li { display: flex; gap: 10px; }
+.lines .q { font-weight: 800; min-width: 2.2em; }
+.lines .b { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.lines .ask { display: block; background: var(--new); color: #000; font-size: 16px; font-weight: 800; padding: 4px 8px; margin-top: 4px; overflow-wrap: anywhere; }
+.note { background: var(--new); color: #000; font-weight: 800; padding: 8px 10px; margin: 0; overflow-wrap: anywhere; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.actions .input { flex: 1 1 120px; width: auto; font-size: 20px; letter-spacing: .2em; }
+.actions-sub { display: flex; gap: 4px 12px; flex-wrap: wrap; }
+
+/* Start overlay: a tap is needed before a browser lets the screen beep or stay awake. */
+.start { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .92); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.start .btn { min-height: 80px; font-size: 24px; padding: 0 32px; }
+
+/* Quick-add: a Mr D or Uber Eats order typed in from the platform's tablet */
+dialog { background: var(--ground); color: var(--ink); border: 2px solid var(--ink); padding: 0; max-width: none; }
+dialog::backdrop { background: rgba(0, 0, 0, .8); }
+#add { width: 100vw; height: 100vh; max-height: none; margin: 0; border: 0; }
+.add-in { display: flex; flex-direction: column; height: 100%; }
+.add-head { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 2px solid var(--line); }
+.add-head h2 { font-size: 24px; flex: 1 1 auto; }
+.add-body { flex: 1 1 auto; overflow: auto; display: grid; grid-template-columns: 1fr; gap: 16px; padding: 16px; }
+@media (min-width: 900px) { .add-body { grid-template-columns: minmax(0, 1fr) 360px; overflow: hidden; } .add-body > * { overflow: auto; } }
+.toggle { display: inline-flex; border: 2px solid var(--ink); flex-wrap: wrap; }
+.toggle button { min-height: 44px; padding: 0 14px; border: 0; background: transparent; color: var(--ink); font-weight: 800; cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: var(--ink); color: #000; }
+.add-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.cats { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+.cats button { min-height: 40px; padding: 0 12px; border: 2px solid var(--line); background: transparent; color: var(--ink); font-weight: 700; cursor: pointer; font-size: 14px; }
+.cats button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #000; }
+.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.item { min-height: 72px; text-align: left; padding: 10px; border: 2px solid var(--line); background: var(--raised); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; touch-action: manipulation; }
+.item:hover { border-color: var(--ink); }
+.item strong { font-size: 15px; line-height: 1.2; overflow-wrap: anywhere; }
+.item span { font-size: 13px; color: var(--muted); }
+.basket { display: flex; flex-direction: column; gap: 12px; }
+.basket .btn.big { flex: none; }
+.basket ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.basket li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.basket li .nm { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.qty { display: inline-flex; align-items: center; gap: 4px; }
+.qty button { width: 44px; min-height: 44px; border: 2px solid var(--ink); background: transparent; color: var(--ink); font-weight: 800; font-size: 20px; cursor: pointer; }
+.qty b { min-width: 2ch; text-align: center; font-size: 18px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.check input { width: 22px; height: 22px; }
+
+/* Options for one item */
+#opts, #decline { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+#opts form, #decline form { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+#opts fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+#opts legend { font-weight: 800; margin-bottom: 4px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #000; padding: 14px 20px; font-weight: 800; z-index: 30; max-width: calc(100vw - 32px); }
+.toast.bad { background: var(--late); }
+</style>
+</head>
+<body>
+
+<form class="login" id="login" hidden novalidate>
+  <h1>Kitchen</h1>
+  <div class="fld"><label for="email">Email</label><input class="input" id="email" type="email" autocomplete="username"></div>
+  <div class="fld"><label for="password">Password</label><input class="input" id="password" type="password" autocomplete="current-password"></div>
+  <p class="err" id="login-err" hidden></p>
+  <button class="btn big" type="submit" id="login-btn">Sign in</button>
+  <button class="linkish" type="button" id="forgot">Forgot your password?</button>
+</form>
+
+<div class="login" id="no-access" hidden>
+  <h1>No access</h1>
+  <p>You're signed in as <strong id="no-access-email"></strong>, but this login can't use the kitchen screen. An admin can add it in Settings, under Kitchen screen.</p>
+  <button class="btn ghost" type="button" data-sign-out>Sign out</button>
+</div>
+
+<div id="app" hidden>
+  <header class="bar">
+    <div class="bar-in">
+      <h1>Kitchen</h1>
+      <span class="clock" id="clock" aria-label="Time now"></span>
+      <span class="grow"></span>
+      <div class="bar-actions">
+        <button class="btn go" type="button" data-add="uber_eats">+ Uber Eats</button>
+        <button class="btn go" type="button" data-add="mr_d">+ Mr D</button>
+        <button class="btn ghost" type="button" id="sound" aria-pressed="true">Sound on</button>
+        <a class="btn ghost" id="to-admin" hidden>Admin</a>
+        <button class="btn ghost" type="button" data-sign-out>Sign out</button>
+      </div>
+    </div>
+    <div class="offline" id="offline" role="alert" hidden></div>
+    <div id="gone" role="alert"></div>
+  </header>
+  <main class="board" id="board" aria-live="polite"></main>
+</div>
+
+<div class="start" id="start" hidden>
+  <button class="btn go" type="button" id="start-btn">Start the kitchen screen</button>
+</div>
+
+<dialog id="add" aria-labelledby="add-title">
+  <form class="add-in" id="add-form" novalidate>
+    <div class="add-head">
+      <h2 id="add-title">New order</h2>
+      <div class="toggle" role="group" aria-label="Platform" id="add-channel"></div>
+      <div class="toggle" role="group" aria-label="Brand" id="add-brand"></div>
+      <button class="btn ghost" type="button" id="add-close">Close</button>
+    </div>
+    <div class="add-body">
+      <section aria-label="Items">
+        <div class="add-fields">
+          <div class="fld"><label for="add-ref" id="add-ref-label">Order number</label><input class="input" id="add-ref" autocomplete="off" spellcheck="false" maxlength="40"></div>
+          <div class="fld"><label for="add-name">Customer's name (optional)</label><input class="input" id="add-name" autocomplete="off" maxlength="80"></div>
+          <div class="fld"><label for="add-search">Find an item</label><input class="input" id="add-search" type="search" autocomplete="off" placeholder="Margherita, schnitz…"></div>
+        </div>
+        <div class="cats" role="group" aria-label="Categories" id="add-cats"></div>
+        <div class="items" id="add-items"></div>
+      </section>
+      <aside class="basket" aria-label="This order">
+        <h3>This order</h3>
+        <ul id="add-lines"></ul>
+        <p class="hint" id="add-empty">Tap items to add them.</p>
+        <div class="fld"><label for="add-note">Note for the kitchen (optional)</label><textarea class="input" id="add-note" maxlength="300" placeholder="No onions, extra napkins…"></textarea></div>
+        <label class="check"><input type="checkbox" id="add-test"> Test order (kept out of the reports)</label>
+        <p class="err" id="add-err" hidden></p>
+        <button class="btn go big" type="submit" id="add-save">Send to the kitchen</button>
+      </aside>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="opts" aria-labelledby="opts-title">
+  <form id="opts-form" novalidate>
+    <h3 id="opts-title"></h3>
+    <div id="opts-body"></div>
+    <p class="err" id="opts-err" hidden></p>
+    <div class="row"><button class="btn go big" type="submit">Add</button><button class="btn ghost big" type="button" id="opts-cancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="decline" aria-labelledby="decline-title">
+  <form method="dialog">
+    <h3 id="decline-title"></h3>
+    <p class="hint" id="decline-hint"></p>
+    <div class="row" id="decline-reasons"></div>
+    <button class="btn ghost" type="submit">Keep the order</button>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="../js/supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(function () {
+  var conf = window.SITE_SUPABASE || {};
+  var db = window.supabase.createClient(conf.url, conf.key);
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Polls rather than holds a connection open, so a tablet with a bad signal recovers by itself.
+  var POLL_MS = 5000;
+  var REMIND_MS = 120000; // a new order nobody has started chimes again this often
+  var WARN_MIN = 10, LATE_MIN = 20; // how long an order can wait before its timer turns yellow, then red
+  var CHANNELS = { website: "Website", mr_d: "Mr D", uber_eats: "Uber Eats" };
+  var BRANDS = { tommy: "Tommy Sugo", merles: "Merle's" };
+  var COLUMNS = [["received", "New", "new"], ["preparing", "Preparing", "prep"], ["ready", "Ready", "ready"]];
+  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,kitchen_note,customer_name,payment_mode,paid_at,created_at,platform_order_id,platform_state,platform_accept_by,platform_changed_at,platform_error,due_at,order_lines(brand,name,qty,position,note)";
+  var ACTIVE = ["received", "preparing", "ready"];
+  var GONE_MS = 1800000; // how long the screen keeps saying Uber cancelled an order, until someone taps OK
+  var UNACCEPTED_MS = 30000; // an Uber Eats order nobody has accepted chimes again this often
+  // The keys are the kitchen function's DECLINE_REASONS.
+  var DECLINE = [["item", "An item is finished"], ["busy", "Too busy"], ["closed", "Kitchen is closed"], ["customer", "Customer asked to cancel"]];
+  // Admin is the page beside this one: / on admin.spontanik.co.za, index.html in a local copy.
+  var ADMIN_URL = /\/admin\//.test(location.pathname) ? "index.html" : "/";
+
+  var state = { gone: {}, changed: {}, user: null, isAdmin: false, orders: [], seen: null, sig: "", codes: {}, timer: null, lastOk: null, started: false,
+    sound: true, wake: null, lastChime: 0 };
+  try { state.sound = localStorage.getItem("kitchen-sound") !== "off"; } catch (e) {}
+
+  function h(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "class") e.className = attrs[k];
+      else if (k === "text") e.textContent = attrs[k];
+      else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return e;
+  }
+
+  var toastTimer;
+  function toast(text, bad) {
+    var t = $("toast");
+    t.textContent = text;
+    t.className = "toast" + (bad ? " bad" : "");
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, bad ? 6000 : 3000);
+  }
+
+  function money(v) { var n = Number(v); return "R" + (n % 1 ? n.toFixed(2) : n); }
+  function hhmm(d) { return d.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" }); }
+
+  function show(view) {
+    ["login", "no-access", "app"].forEach(function (id) { $(id).hidden = id !== view; });
+    $("start").hidden = view !== "app" || state.started;
+  }
+
+  // ---------- Sign-in ----------
+  async function route(session) {
+    if (!session) { state.user = null; stopPolling(); show("login"); return; }
+    if (state.user === session.user.id) return;
+    state.user = session.user.id;
+    var res = await Promise.all([
+      db.from("admins").select("user_id").eq("user_id", session.user.id).maybeSingle(),
+      db.from("kitchen_staff").select("user_id").eq("user_id", session.user.id).maybeSingle()
+    ]);
+    state.isAdmin = !!res[0].data;
+    if (!state.isAdmin && !res[1].data) {
+      $("no-access-email").textContent = session.user.email;
+      show("no-access");
+      return;
+    }
+    $("to-admin").hidden = !state.isAdmin;
+    $("to-admin").href = ADMIN_URL;
+    show("app");
+    drawSound();
+    startPolling();
+  }
+
+  db.auth.onAuthStateChange(function (event, session) {
+    if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT") setTimeout(function () { route(session); }, 0);
+  });
+
+  $("login").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var err = $("login-err");
+    err.hidden = true;
+    var email = $("email").value.trim(), pw = $("password").value;
+    if (!email || !pw) { err.textContent = "Enter your email and password."; err.hidden = false; return; }
+    $("login-btn").disabled = true;
+    var res = await db.auth.signInWithPassword({ email: email, password: pw });
+    $("login-btn").disabled = false;
+    if (res.error) { err.textContent = res.error.message === "Invalid login credentials" ? "That email and password don't match." : res.error.message; err.hidden = false; }
+  });
+
+  $("forgot").addEventListener("click", async function () {
+    var err = $("login-err");
+    var email = $("email").value.trim();
+    if (!email) { err.textContent = "Type your email above first, then tap “Forgot your password?”."; err.hidden = false; return; }
+    // The reset link opens the admin page, which sets the new password and sends a kitchen login back here.
+    var res = await db.auth.resetPasswordForEmail(email, { redirectTo: new URL(ADMIN_URL, location.href).href });
+    if (res.error) { err.textContent = res.error.message; err.hidden = false; return; }
+    err.hidden = true;
+    toast("Check your email for a link to reset your password.");
+  });
+
+  document.querySelectorAll("[data-sign-out]").forEach(function (b) {
+    b.addEventListener("click", function () { db.auth.signOut(); });
+  });
+
+  // ---------- Starting: sound and keeping the screen awake need a tap first ----------
+  var audio = null;
+  function beep(times) {
+    if (!state.sound || !audio) return;
+    for (var i = 0; i < times; i++) {
+      var t = audio.currentTime + i * 0.35;
+      var osc = audio.createOscillator(), gain = audio.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(i % 2 ? 660 : 880, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    }
+  }
+
+  async function keepAwake() {
+    if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+    try { state.wake = await navigator.wakeLock.request("screen"); } catch (e) { state.wake = null; }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && state.started) { keepAwake(); poll(); }
+  });
+
+  $("start-btn").addEventListener("click", function () {
+    state.started = true;
+    $("start").hidden = true;
+    try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; }
+    keepAwake();
+    beep(1);
+  });
+
+  function drawSound() {
+    $("sound").textContent = state.sound ? "Sound on" : "Sound off";
+    $("sound").setAttribute("aria-pressed", String(state.sound));
+  }
+  $("sound").addEventListener("click", function () {
+    state.sound = !state.sound;
+    try { localStorage.setItem("kitchen-sound", state.sound ? "on" : "off"); } catch (e) {}
+    drawSound();
+    if (state.sound) beep(1);
+  });
+
+  // ---------- Orders ----------
+  function stopPolling() { clearTimeout(state.timer); state.timer = null; }
+  function startPolling() { stopPolling(); state.seen = null; state.sig = ""; poll(); }
+
+  async function poll() {
+    clearTimeout(state.timer);
+    // Orders in the kitchen, and any that Uber cancelled a moment ago, so nobody carries on making them.
+    var since = new Date(Date.now() - GONE_MS).toISOString();
+    var res = await db.from("orders").select(ORDER_COLUMNS)
+      .or("status.in.(" + ACTIVE.join(",") + "),and(status.eq.cancelled,cancel_reason.eq.platform,cancelled_at.gte." + since + ")").not("paid_at", "is", null)
+      .order("paid_at", { ascending: true }).limit(200);
+    if (!state.user) return;
+    if (res.error) {
+      $("offline").textContent = "Can't reach the server" + (state.lastOk ? " since " + hhmm(state.lastOk) : "") + ". New orders won't show until it's back. Check the Wi-Fi.";
+      $("offline").hidden = false;
+    } else {
+      state.lastOk = new Date();
+      $("offline").hidden = true;
+      took(res.data);
+    }
+    state.timer = setTimeout(poll, POLL_MS);
+  }
+
+  function took(all) {
+    var rows = all.filter(function (o) { return ACTIVE.indexOf(o.status) >= 0; });
+    drawGone(all.filter(function (o) { return ACTIVE.indexOf(o.status) < 0; }));
+    var fresh = [];
+    rows.forEach(function (o) {
+      if (state.seen && state.seen[o.id] && o.platform_changed_at && state.changed[o.id] !== o.platform_changed_at) {
+        beep(3);
+        toast(title(o) + " was changed by the customer.", true);
+      }
+      state.changed[o.id] = o.platform_changed_at;
+    });
+    var seen = {};
+    rows.forEach(function (o) {
+      seen[o.id] = true;
+      if (state.seen && !state.seen[o.id] && o.status === "received") fresh.push(o.id);
+    });
+    var first = !state.seen;
+    state.seen = seen;
+    state.orders = rows;
+    state.fresh = fresh;
+    if (fresh.length) { beep(3); state.lastChime = Date.now(); toast(fresh.length === 1 ? "New order." : fresh.length + " new orders."); }
+    // Someone left a new order unstarted: chime again now and then.
+    var waiting = rows.filter(function (o) { return o.status === "received"; });
+    var unaccepted = rows.some(function (o) { return o.platform_state === "offered"; });
+    if (!first && (waiting.length || unaccepted) && Date.now() - state.lastChime > (unaccepted ? UNACCEPTED_MS : REMIND_MS)) { beep(2); state.lastChime = Date.now(); }
+    document.title = (waiting.length ? "(" + waiting.length + ") " : "") + "Kitchen";
+    // Redraw only when something changed, so a half-typed collection code isn't wiped.
+    var sig = JSON.stringify(rows);
+    var typing = document.activeElement && document.activeElement.hasAttribute("data-code-for");
+    if (sig !== state.sig && !typing) { state.sig = sig; draw(); }
+    else tick();
+  }
+
+  // Uber or the customer cancelled these. Each stays on the screen until someone taps OK.
+  function drawGone(list) {
+    var show = list.filter(function (o) { return state.gone[o.id] !== "ok"; });
+    if (show.some(function (o) { return !state.gone[o.id]; })) beep(4);
+    var box = $("gone");
+    // Redrawn only when it changes, so it isn't read out again on every poll.
+    var sig = show.map(function (o) { return o.id; }).join();
+    show.forEach(function (o) { state.gone[o.id] = "shown"; });
+    if (box.getAttribute("data-sig") === sig) return;
+    box.setAttribute("data-sig", sig);
+    box.textContent = "";
+    show.forEach(function (o) {
+      box.appendChild(h("div", { class: "gone" }, [h("span", { text: title(o) + " was cancelled. Don't make it." }),
+        h("button", { class: "btn", type: "button", text: "OK", onclick: function () { state.gone[o.id] = "ok"; drawGone(list); } })]));
+    });
+  }
+
+  function minutesSince(o) { return Math.floor((Date.now() - new Date(o.paid_at || o.created_at)) / 60000); }
+
+  function tick() {
+    $("clock").textContent = hhmm(new Date());
+    document.querySelectorAll("[data-age]").forEach(function (el) {
+      var o = state.orders.filter(function (x) { return x.id === el.getAttribute("data-age"); })[0];
+      if (o) paintAge(el, o);
+    });
+    document.querySelectorAll("[data-accept-by]").forEach(paintAcceptBy);
+  }
+  setInterval(tick, 10000);
+
+  // How long is left to accept, before Uber cancels the order.
+  function paintAcceptBy(el) {
+    var left = Math.floor((new Date(el.getAttribute("data-accept-by")) - Date.now()) / 60000);
+    el.textContent = left >= 1 ? "Accept within " + left + " min" : "Accept now: Uber is about to cancel it";
+    el.className = "accept-by" + (left < 4 ? " late" : "");
+  }
+
+  // "18:30", or "Tue 18:30" when it isn't today.
+  function dueText(o) {
+    var d = new Date(o.due_at);
+    return (d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString("en-ZA", { weekday: "short" }) + " ") + hhmm(d);
+  }
+
+  function paintAge(el, o) {
+    var m = minutesSince(o);
+    el.textContent = m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
+    var counts = o.status !== "ready";
+    el.className = "age" + (counts && m >= LATE_MIN ? " late" : counts && m >= WARN_MIN ? " warn" : "");
+  }
+
+  async function act(button, action, o, extra, done) {
+    button.disabled = true;
+    try {
+      var res = await db.functions.invoke("kitchen", { body: Object.assign({ action: action, id: o.id }, extra || {}) });
+      if (res.error) {
+        var detail = null;
+        try { detail = await res.error.context.json(); } catch (e) {}
+        throw new Error((detail && detail.error) || "Couldn't reach the server. Try again.");
+      }
+      if (!res.data || !res.data.ok) throw new Error((res.data && res.data.error) || "That didn't work. Try again.");
+      if (done) toast(done);
+      delete state.codes[o.id];
+      state.sig = "";
+      await poll();
+    } catch (e) {
+      toast(e.message, true);
+      button.disabled = false;
+    }
+  }
+
+  function title(o) {
+    return o.channel && o.channel !== "website" ? CHANNELS[o.channel] + " " + o.platform_ref : "#" + o.number;
+  }
+
+  function card(o) {
+    var platform = o.channel && o.channel !== "website";
+    var brands = o.brands || [];
+    var mixed = brands.length > 1;
+    var lines = (o.order_lines || []).slice().sort(function (a, b) { return a.position - b.position; });
+    var age = h("span", { class: "age", "data-age": o.id });
+    paintAge(age, o);
+
+    var actions = h("div", { class: "actions" });
+    var sub = h("div", { class: "actions-sub" });
+    function btn(label, cls, action, extra, done, into) {
+      var b = h("button", { class: "btn " + cls, type: "button", text: label, onclick: function () { act(b, action, o, extra, done); } });
+      (into || actions).appendChild(b);
+      return b;
+    }
+    // An order that came from Uber itself has to be accepted before anything else.
+    var linked = !!o.platform_order_id;
+    var offered = o.platform_state === "offered";
+    if (offered) btn("Accept", "go big", "accept", null, title(o) + " accepted.");
+    if (o.status === "received" && !offered) btn("Start", "go big", "set_status", { status: "preparing" });
+    if (o.status === "preparing" && !offered) btn("Ready", "done big", "set_status", { status: "ready" });
+    if (o.status === "ready" && platform) btn("Picked up", "ghost big", "collect", null, title(o) + " collected.");
+    if (o.status === "ready" && !platform) {
+      var id = "code-" + o.id;
+      var input = h("input", { class: "input", id: id, inputmode: "numeric", autocomplete: "off", maxlength: "4", placeholder: "0000",
+        "data-code-for": o.id, "aria-label": "Customer's collection code", value: state.codes[o.id] || "",
+        oninput: function () { state.codes[o.id] = this.value; } });
+      var collect = h("button", { class: "btn ghost", type: "button", text: "Collected", onclick: function () {
+        if (!input.value.trim()) { toast("Ask the customer for their collection code.", true); input.focus(); return; }
+        act(collect, "collect", o, { code: input.value }, title(o) + " collected.");
+      } });
+      actions.appendChild(input);
+      actions.appendChild(collect);
+    }
+    if (linked && o.status === "ready" && o.platform_error) btn("Tell Uber again", "ghost", "tell_ready", null, "Uber knows " + title(o) + " is ready.");
+    if (o.status !== "received" && o.platform_state !== "ready") btn(o.status === "ready" ? "Back to preparing" : "Back to new", "linkish", "back", null, null, sub);
+    if (linked) {
+      sub.appendChild(h("button", { class: "linkish", type: "button", text: offered ? "Can't make it" : "Cancel", onclick: function () { decline(o); } }));
+    } else if (platform) {
+      var cancel = h("button", { class: "linkish", type: "button", text: "Cancel", onclick: function () {
+        if (!confirm("Cancel " + title(o) + "? Only do this if it was added by mistake or cancelled on " + CHANNELS[o.channel] + ".")) return;
+        act(cancel, "cancel", o, null, title(o) + " cancelled.");
+      } });
+      sub.appendChild(cancel);
+    }
+
+    var acceptBy = offered ? h("p", { "data-accept-by": o.platform_accept_by }) : null;
+    if (acceptBy) paintAcceptBy(acceptBy);
+
+    return h("li", { class: "card" + (state.fresh && state.fresh.indexOf(o.id) >= 0 ? " fresh" : "") }, [
+      h("div", { class: "card-head" }, [
+        h("div", { class: "ref" }, [h("small", { text: platform ? CHANNELS[o.channel] : "Website · collect" }), platform ? o.platform_ref : "#" + o.number]),
+        age
+      ]),
+      h("div", { class: "tags" }, brands.map(function (b) { return h("span", { class: "tag" + (b === "tommy" ? " solid" : ""), text: BRANDS[b] || b }); })
+        .concat(o.due_at ? [h("span", { class: "tag test", text: "For " + dueText(o) })] : [])
+        .concat(o.platform_changed_at ? [h("span", { class: "tag test", text: "Changed " + hhmm(new Date(o.platform_changed_at)) })] : [])
+        .concat(o.payment_mode === "test" ? [h("span", { class: "tag test", text: "Test" })] : [])),
+      acceptBy,
+      o.customer_name ? h("p", { class: "who", text: o.customer_name }) : null,
+      h("ul", { class: "lines" }, lines.map(function (l) {
+        return h("li", {}, [h("span", { class: "q", text: l.qty + "×" }),
+          h("span", {}, [mixed && l.brand ? h("span", { class: "b", text: BRANDS[l.brand] || l.brand }) : null, l.name,
+            l.note ? h("span", { class: "ask", text: l.note }) : null])]);
+      })),
+      o.kitchen_note ? h("p", { class: "note", text: o.kitchen_note }) : null,
+      o.platform_error ? h("p", { class: "err", text: "Uber hasn't been told it's ready. " + o.platform_error }) : null,
+      actions,
+      sub.children.length ? sub : null
+    ]);
+  }
+
+  // Uber wants a reason, and tells the customer.
+  function decline(o) {
+    var offered = o.platform_state === "offered";
+    $("decline-title").textContent = (offered ? "Can't make " : "Cancel ") + title(o) + "?";
+    $("decline-hint").textContent = "Uber Eats cancels the order and tells the customer. This can't be undone.";
+    var box = $("decline-reasons");
+    box.textContent = "";
+    DECLINE.forEach(function (r) {
+      var b = h("button", { class: "btn big", type: "button", text: r[1], onclick: function () {
+        $("decline").close();
+        act(b, "cancel", o, { reason: r[0] }, title(o) + " cancelled on Uber Eats.");
+      } });
+      box.appendChild(b);
+    });
+    $("decline").showModal();
+  }
+
+  function draw() {
+    var board = $("board");
+    board.textContent = "";
+    COLUMNS.forEach(function (c) {
+      var list = state.orders.filter(function (o) { return o.status === c[0]; });
+      board.appendChild(h("section", { class: "col " + c[2], "aria-label": c[1] }, [
+        h("h2", {}, [c[1], h("span", { class: "n", text: String(list.length) })]),
+        list.length ? h("ul", { class: "cards" }, list.map(card)) : h("p", { class: "empty", text: c[0] === "received" ? "No new orders." : "Nothing here." })
+      ]));
+    });
+    tick();
+  }
+
+  // ---------- Quick-add: a Mr D or Uber Eats order ----------
+  // The items come from the Yoco catalogue. Combo parts are left out: they come with their combo.
+  var add = { channel: "uber_eats", brand: "tommy", cat: "", lines: [], catalogue: {}, loadedAt: {} };
+  var MERLES_CATEGORY = /^MERLE'?S\b/i;
+
+  async function loadCatalogue(brand) {
+    if (add.catalogue[brand] && Date.now() - add.loadedAt[brand] < 300000) return;
+    var res = await db.from("yoco_catalogue").select("yoco_id, sku, name, option_label, category, price, modifier_groups")
+      .eq("brand", brand).eq("kind", "variant").eq("is_available", true).order("name").limit(1000);
+    if (res.error) throw new Error("Couldn't load the items from Yoco: " + res.error.message);
+    add.catalogue[brand] = res.data.filter(function (r) { return !/COMBO PARTS/i.test(r.category || ""); });
+    add.loadedAt[brand] = Date.now();
+  }
+
+  // The brand's own categories first: Merle's are the MERLE'S ones, Tommy Sugo's the rest.
+  function categories() {
+    var seen = {}, list = [];
+    (add.catalogue[add.brand] || []).forEach(function (r) {
+      var c = r.category || "Other";
+      if (!seen[c]) { seen[c] = true; list.push(c); }
+    });
+    var own = function (c) { return MERLES_CATEGORY.test(c) === (add.brand === "merles") ? 0 : 1; };
+    return list.sort(function (a, b) { return own(a) - own(b) || a.localeCompare(b); });
+  }
+
+  // The groups a cook needs to ask about: not a combo's fixed part, which has only the choices it must take.
+  function askGroups(r) {
+    return (r.modifier_groups || []).filter(function (g) { return !(g.min > 0 && g.modifiers.length === g.min); });
+  }
+
+  function lineName(r, picked) {
+    var parts = r.option_label ? [r.option_label] : [];
+    askGroups(r).forEach(function (g) {
+      g.modifiers.forEach(function (m) { if (picked.indexOf(m.id) >= 0 && (Number(m.price) || !m.selected)) parts.push(m.name); });
+    });
+    return r.name + (parts.length ? " · " + parts.join(", ") : "");
+  }
+
+  function drawToggle(box, options, current, onPick) {
+    box.textContent = "";
+    options.forEach(function (o) {
+      box.appendChild(h("button", { type: "button", "aria-pressed": String(o[0] === current), text: o[1], onclick: function () { onPick(o[0]); } }));
+    });
+  }
+
+  function drawAdd() {
+    drawToggle($("add-channel"), [["uber_eats", "Uber Eats"], ["mr_d", "Mr D"]], add.channel, function (v) { add.channel = v; drawAdd(); });
+    drawToggle($("add-brand"), [["tommy", "Tommy Sugo"], ["merles", "Merle's"]], add.brand, function (v) {
+      if (v === add.brand) return;
+      if (add.lines.length && !confirm("Switch to " + BRANDS[v] + "? The items added so far are taken off.")) return;
+      add.brand = v; add.lines = []; add.cat = "";
+      openCatalogue();
+    });
+    $("add-title").textContent = "New " + CHANNELS[add.channel] + " order";
+    $("add-ref-label").textContent = CHANNELS[add.channel] + " order number";
+    drawItems();
+    drawBasket();
+  }
+
+  function drawItems() {
+    var cats = categories();
+    if (add.cat && cats.indexOf(add.cat) < 0) add.cat = "";
+    if (!add.cat && cats.length) add.cat = cats[0];
+    var q = $("add-search").value.trim().toLowerCase();
+    var catBox = $("add-cats");
+    catBox.textContent = "";
+    catBox.hidden = !!q;
+    cats.forEach(function (c) {
+      catBox.appendChild(h("button", { type: "button", "aria-pressed": String(c === add.cat), text: c, onclick: function () { add.cat = c; drawItems(); } }));
+    });
+    var rows = (add.catalogue[add.brand] || []).filter(function (r) {
+      return q ? (r.name + " " + (r.option_label || "") + " " + (r.sku || "")).toLowerCase().indexOf(q) >= 0 : (r.category || "Other") === add.cat;
+    });
+    var box = $("add-items");
+    box.textContent = "";
+    if (!rows.length) { box.appendChild(h("p", { class: "hint", text: add.catalogue[add.brand] ? "No items match." : "Loading items…" })); return; }
+    rows.forEach(function (r) {
+      box.appendChild(h("button", { class: "item", type: "button", onclick: function () { pick(r); } }, [
+        h("strong", { text: r.name + (r.option_label ? " · " + r.option_label : "") }),
+        h("span", { text: money(r.price) + (r.sku ? " · " + r.sku : "") })
+      ]));
+    });
+  }
+
+  function drawBasket() {
+    var ul = $("add-lines");
+    ul.textContent = "";
+    $("add-empty").hidden = add.lines.length > 0;
+    add.lines.forEach(function (l, i) {
+      ul.appendChild(h("li", {}, [
+        h("span", { class: "nm", text: l.name }),
+        h("span", { class: "qty" }, [
+          h("button", { type: "button", "aria-label": "One less " + l.name, text: "−", onclick: function () {
+            l.qty--; if (l.qty < 1) add.lines.splice(i, 1); drawBasket();
+          } }),
+          h("b", { text: String(l.qty) }),
+          h("button", { type: "button", "aria-label": "One more " + l.name, text: "+", onclick: function () {
+            if (l.qty < 20) l.qty++; drawBasket();
+          } })
+        ])
+      ]));
+    });
+    $("add-save").disabled = !add.lines.length;
+  }
+
+  function addLine(r, picked) {
+    var key = r.yoco_id + "|" + picked.slice().sort().join(",");
+    var same = add.lines.filter(function (l) { return l.key === key; })[0];
+    if (same) { if (same.qty < 20) same.qty++; }
+    else add.lines.push({ key: key, variantId: r.yoco_id, modifierIds: picked, qty: 1, name: lineName(r, picked) });
+    drawBasket();
+  }
+
+  // An item with choices (a base, a sauce, extras) asks for them first. The usual choice starts ticked.
+  var optsFor = null;
+  function pick(r) {
+    var groups = askGroups(r);
+    if (!groups.length) { addLine(r, []); return; }
+    optsFor = r;
+    $("opts-title").textContent = r.name + (r.option_label ? " · " + r.option_label : "");
+    $("opts-err").hidden = true;
+    var body = $("opts-body");
+    body.textContent = "";
+    groups.forEach(function (g, gi) {
+      var one = g.max === 1;
+      var rule = g.min > 0 ? (one ? "Choose one" : "Choose " + g.min + (g.max ? " to " + g.max : " or more")) : (one ? "Optional, one" : g.max ? "Optional, up to " + g.max : "Optional");
+      body.appendChild(h("fieldset", { "data-group": gi }, [h("legend", { text: g.name + " · " + rule })].concat(g.modifiers.map(function (m) {
+        return h("label", { class: "check" }, [
+          h("input", { type: one ? "radio" : "checkbox", name: "g" + gi, value: m.id, checked: m.selected ? true : null }),
+          m.name + (Number(m.price) ? " (+" + money(m.price) + ")" : "")
+        ]);
+      }))));
+    });
+    $("opts").showModal();
+  }
+
+  $("opts-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var r = optsFor, picked = [], problem = null;
+    askGroups(r).forEach(function (g, gi) {
+      var ticked = Array.prototype.slice.call(document.querySelectorAll("#opts-body [data-group='" + gi + "'] input:checked")).map(function (i) { return i.value; });
+      if (ticked.length < g.min || (g.max !== null && ticked.length > g.max)) problem = problem || "Check the choice for " + g.name + ".";
+      picked = picked.concat(ticked);
+    });
+    if (problem) { $("opts-err").textContent = problem; $("opts-err").hidden = false; return; }
+    $("opts").close();
+    addLine(r, picked);
+  });
+  $("opts-cancel").addEventListener("click", function () { $("opts").close(); });
+
+  async function openCatalogue() {
+    drawAdd();
+    try { await loadCatalogue(add.brand); drawAdd(); }
+    catch (e) { toast(e.message, true); }
+  }
+
+  document.querySelectorAll("[data-add]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      add.channel = b.getAttribute("data-add");
+      add.lines = []; add.cat = "";
+      ["add-ref", "add-name", "add-search", "add-note"].forEach(function (id) { $(id).value = ""; });
+      $("add-test").checked = false;
+      $("add-err").hidden = true;
+      $("add").showModal();
+      $("add-ref").focus();
+      openCatalogue();
+    });
+  });
+
+  $("add-search").addEventListener("input", drawItems);
+  $("add-close").addEventListener("click", function () {
+    if (add.lines.length && !confirm("Close without sending this order to the kitchen?")) return;
+    $("add").close();
+  });
+  $("add").addEventListener("cancel", function (e) {
+    if (add.lines.length && !confirm("Close without sending this order to the kitchen?")) e.preventDefault();
+  });
+
+  $("add-form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var err = $("add-err");
+    err.hidden = true;
+    var ref = $("add-ref").value.trim();
+    if (!ref) { err.textContent = "Type the " + CHANNELS[add.channel] + " order number."; err.hidden = false; $("add-ref").focus(); return; }
+    if (!add.lines.length) { err.textContent = "Add at least one item."; err.hidden = false; return; }
+    var save = $("add-save");
+    save.disabled = true;
+    save.textContent = "Sending…";
+    try {
+      var res = await db.functions.invoke("kitchen", { body: {
+        action: "add_order", channel: add.channel, brand: add.brand, platformRef: ref,
+        customerName: $("add-name").value, note: $("add-note").value, test: $("add-test").checked,
+        lines: add.lines.map(function (l) { return { variantId: l.variantId, modifierIds: l.modifierIds, qty: l.qty }; })
+      } });
+      if (res.error) {
+        var detail = null;
+        try { detail = await res.error.context.json(); } catch (x) {}
+        throw new Error((detail && detail.error) || "Couldn't reach the server. Try again.");
+      }
+      if (!res.data || !res.data.ok) throw new Error((res.data && res.data.error) || "That didn't work. Try again.");
+      add.lines = [];
+      // This screen added it: no need to beep at itself. Other screens still do.
+      if (state.seen && res.data.id) state.seen[res.data.id] = true;
+      $("add").close();
+      toast(CHANNELS[add.channel] + " " + ref + " is in the kitchen.");
+      state.sig = "";
+      poll();
+    } catch (x) {
+      err.textContent = x.message;
+      err.hidden = false;
+    } finally {
+      save.textContent = "Send to the kitchen";
+      save.disabled = !add.lines.length;
+    }
+  });
+
+  $("clock").textContent = hhmm(new Date());
+})();
+</script>
+</body>
+</html>

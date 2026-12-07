@@ -123,6 +123,16 @@
       "dest": "/admin/test-shop.html"
     },
     {
+      "src": "/kitchen",
+      "has": [
+        {
+          "type": "host",
+          "value": "admin\\.spontanik\\.co\\.za"
+        }
+      ],
+      "dest": "/admin/kitchen.html"
+    },
+    {
       "src": "/admin(/.*)?",
       "has": [
         {
