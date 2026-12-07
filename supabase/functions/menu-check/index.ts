@@ -1,11 +1,12 @@
 // Called by the Menu check in /admin. Signed-in admins only (deploy with verify_jwt off: the session is checked below).
-// Compares the product list with Xero, Yoco and Lightspeed by SKU, and fills the product list the first time. It reads
-// the other systems and never writes to them.
+// Compares the product list with Xero and Yoco by SKU, and with the Uber Eats and Mr D menus, and fills the product list
+// the first time. It reads the other systems and never writes to them. Mr D's menu is typed in, and kept here.
 import { adminClient } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
-import { getLightspeed, refreshLightspeedItems } from "../_shared/lightspeed.ts";
+import { type ChannelItem, parseMenuText } from "../_shared/channel-items.ts";
+import { refreshUberItems } from "../_shared/uber.ts";
 import { refreshXeroItems, xeroConnected } from "../_shared/xero.ts";
-import { importProducts, menuCheck, type Product, type XeroItem, type YocoRow, type LightspeedItem } from "../_shared/menu-check.ts";
+import { importProducts, menuCheck, type Product, type XeroItem, type YocoRow } from "../_shared/menu-check.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.95.0";
 
 async function all<T>(db: SupabaseClient, table: string, columns: string): Promise<T[]> {
@@ -35,40 +36,46 @@ Deno.serve(async (req) => {
   try {
     switch (body.action) {
       case "check": {
-        // With refresh, Xero's and Lightspeed's items are read again first. Yoco keeps its copy up to date by itself.
+        // With refresh, Xero's items and the Uber Eats menus are read again first. Yoco keeps its copy up to date by itself.
         const problems: string[] = [];
-        const [xeroOn, lightspeed] = await Promise.all([xeroConnected(db), getLightspeed(db).catch(() => null)]);
+        const xeroOn = await xeroConnected(db);
         if (body.refresh) {
           await Promise.all([
             xeroOn ? refreshXeroItems(db).catch((e) => problems.push("Xero: " + (e as Error).message)) : null,
-            lightspeed ? refreshLightspeedItems(db).catch((e) => problems.push("Lightspeed: " + (e as Error).message)) : null,
+            refreshUberItems(db).then((p) => problems.push(...p)),
           ]);
         }
-        const [products, xero, yoco, ls, yocoConn, xeroConn] = await Promise.all([
+        const [products, xero, yoco, channelItems, yocoConn, xeroConn, stores] = await Promise.all([
           all<Product>(db, "products", "*"),
           all<XeroItem>(db, "xero_items", "*"),
           all<YocoRow>(db, "yoco_catalogue", YOCO_COLUMNS),
-          all<LightspeedItem>(db, "lightspeed_items", "*"),
+          all<ChannelItem & { synced_at: string }>(db, "channel_items", "*"),
           db.from("yoco_connections").select("brand, last_sync_at").order("brand"),
           db.from("xero_connection").select("tenant_name, last_sync_at").eq("id", true).single(),
+          db.from("uber_stores").select("store_id, name, brand").order("name"),
         ]);
         const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-        const sources = { xero: xeroOn && xero.length > 0, yoco: yoco.length > 0, lightspeed: !!lightspeed && ls.length > 0 };
+        const sources = { xero: xeroOn && xero.length > 0, yoco: yoco.length > 0 };
         const result = menuCheck(
           products.map((p) => ({ ...p, price: num(p.price) })),
           xero.map((x) => ({ ...x, sales_price: num(x.sales_price) })),
           yoco.map((y) => ({ ...y, price: num(y.price) })),
-          ls.map((l) => ({ ...l, price: num(l.price) })),
+          channelItems.map((c) => ({ ...c, price: num(c.price) })),
           sources,
         );
-        const { data: lsCopy } = await db.from("lightspeed_items").select("synced_at").limit(1).maybeSingle();
+        const menuOf = (channel: string, storeId: string) => channelItems.filter((c) => c.channel === channel && c.store_id === storeId);
         return reply({
           ok: true,
           sources,
           about: {
             xero: xeroConn.data?.tenant_name ? { name: xeroConn.data.tenant_name, at: xeroConn.data.last_sync_at } : null,
             yoco: (yocoConn.data ?? []).map((c) => ({ brand: c.brand, at: c.last_sync_at })),
-            lightspeed: lightspeed ? { location: lightspeed.locationId, mode: lightspeed.mode, at: lsCopy?.synced_at ?? null, items: ls.length } : null,
+uber: (stores.data ?? []).map((u) => {
+              const menu = menuOf("uber_eats", u.store_id);
+              return { id: u.store_id, name: u.name, brand: u.brand, items: menu.length, at: menu[0]?.synced_at ?? null };
+            }),
+            // Whole, so it can be edited.
+            mrd: Object.fromEntries(["tommy", "merles"].map((b) => [b, menuOf("mr_d", b).sort((x, y) => x.id - y.id).map((c) => ({ name: c.name, price: num(c.price) }))])),
           },
           products: products.length,
           problems,
@@ -95,6 +102,33 @@ Deno.serve(async (req) => {
           if (error) throw new Error("Couldn't add the products: " + error.message);
         }
         return reply({ ok: true, added: fresh.length, kept: have.size });
+      }
+
+      case "link": {
+        // Which product an item on Uber Eats or Mr D is. No SKU: none.
+        const sku = body.sku ? String(body.sku) : null;
+        const { data, error } = await db.from("channel_items").update({ sku }).eq("id", Number(body.id) || 0).select("id");
+        if (error) return reply({ ok: false, error: error.code === "23503" ? "That product isn't in the list any more." : "Couldn't save the link." });
+        if (!data.length) return reply({ ok: false, error: "That item isn't on the menu any more. Check again." });
+        return reply({ ok: true });
+      }
+
+      case "save_mr_d": {
+        // The brand's whole Mr D menu, as typed. Nothing is saved unless every line can be read.
+        const brand = String(body.brand ?? "");
+        if (!["tommy", "merles"].includes(brand)) return reply({ ok: false, error: "Choose a brand." });
+        const { items, problems } = parseMenuText(String(body.text ?? ""));
+        if (problems.length) return reply({ ok: false, error: problems.slice(0, 5).join(" ") + (problems.length > 5 ? ` And ${problems.length - 5} more.` : "") });
+        const at = new Date().toISOString();
+        if (items.length) {
+          // sku isn't in the rows, so an item that stays keeps its link.
+          const { error } = await db.from("channel_items")
+            .upsert(items.map((i) => ({ ...i, channel: "mr_d", brand, store_id: brand, synced_at: at })), { onConflict: "channel,store_id,item_id" });
+          if (error) throw new Error("Couldn't save the Mr D menu.");
+        }
+        const gone = await db.from("channel_items").delete().eq("channel", "mr_d").eq("store_id", brand).lt("synced_at", at);
+        if (gone.error) throw new Error("The menu is saved, but the items that were taken off couldn't be removed.");
+        return reply({ ok: true, items: items.length });
       }
 
       default:

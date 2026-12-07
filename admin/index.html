@@ -172,9 +172,6 @@ textarea.input { min-height: 88px; resize: vertical; }
 .kitchen-staff li { justify-content: space-between; border-bottom: 1px solid var(--shade); padding-bottom: 8px; }
 .kitchen-staff span { overflow-wrap: anywhere; min-width: 0; }
 .yoco-status { font-weight: 700; }
-.ls-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.ls-link { display: grid; grid-template-columns: minmax(0, 1fr) 160px minmax(0, 1fr); gap: 8px; align-items: center; }
-@media (max-width: 640px) { .ls-link { grid-template-columns: 1fr; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--shade); } }
 .inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .inline .input { flex: 1 1 260px; width: auto; }
 .yoco-body details summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
@@ -256,6 +253,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .pc-extra { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .pc-extra li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 10px; background: var(--raised); }
 .pc-extra li .btn { margin-left: auto; min-height: 36px; }
+.pc-extra .pc-link { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.pc-link .input { width: 100%; }
+@media (max-width: 640px) { .pc-extra .pc-link { grid-template-columns: minmax(0, 1fr) auto; } .pc-link span { grid-column: 1 / -1; } }
 #panel details { margin-top: 16px; }
 #panel details summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
 @media (max-width: 720px) { .pc-row { grid-template-columns: minmax(0, 1fr) auto; } .pc-systems { grid-column: 1 / -1; } }
@@ -867,10 +867,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   var ordersKnown = null; // order ids already seen, to flag new ones
   var ordersRows = [];
   var ordersCodes = {}; // what's been typed into each collection code box, kept across redraws
-  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,platform_order_id,kitchen_note,customer_name,customer_email,customer_phone,collect_from,total,payment_mode,payment_provider,created_at,paid_at,yoco_order_id,yoco_order_error,email_sent_at,email_error,lightspeed_status,lightspeed_error,order_lines(brand,name,qty,unit_price,position,note)";
-  // Whether paid orders go to the kitchen's Lightspeed POS (set up in Tommy Sugo's Settings), and what each state reads as.
-  var lightspeedOn = false;
-  var LIGHTSPEED_LABELS = { sent: "Sent to Lightspeed", in_pos: "In Lightspeed", ready: "Ready in Lightspeed", closed: "Closed in Lightspeed" };
+  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,platform_order_id,kitchen_note,customer_name,customer_email,customer_phone,collect_from,total,payment_mode,payment_provider,created_at,paid_at,yoco_order_id,yoco_order_error,email_sent_at,email_error,order_lines(brand,name,qty,unit_price,position,note)";
   // "one": orders holding the selected brand (a mixed order shows for both brands). "both": every order, for one screen
   // in the kitchen. Remembered on this computer.
   var ordersScope = "one";
@@ -912,12 +909,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     // Paid orders only: unpaid ones, and ones released for not being paid in time, aren't the kitchen's business.
     var query = db.from("orders").select(ORDER_COLUMNS).not("paid_at", "is", null);
     query = ordersScope === "both" ? query.overlaps("brands", YOCO_BRANDS) : query.contains("brands", [brand]);
-    var results = await Promise.all([
-      query.order("created_at", { ascending: false }).limit(100),
-      db.from("yoco_connections").select("lightspeed_location_id").eq("brand", "tommy").maybeSingle()
-    ]);
-    var res = results[0];
-    lightspeedOn = !!(results[1].data && results[1].data.lightspeed_location_id);
+    var res = await query.order("created_at", { ascending: false }).limit(100);
     if (seq !== loadSeq) return;
     if (res.error) {
       toast("Couldn't load orders: " + res.error.message, true);
@@ -986,13 +978,6 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       actions.appendChild(resend);
     }
     if (o.yoco_order_error) problems.push(h("p", { class: "notice", text: "Not recorded in Yoco: " + o.yoco_order_error }));
-    if (o.lightspeed_error) problems.push(h("p", { class: "notice", text: "Lightspeed: " + o.lightspeed_error }));
-    if (!platform && lightspeedOn && ORDER_ACTIVE.indexOf(o.status) >= 0 && (!o.lightspeed_status || o.lightspeed_status === "failed")) {
-      var toPos = h("button", { class: "btn ghost", type: "button", text: "Send to Lightspeed", onclick: function () {
-        runOrderAct(toPos, "send_to_lightspeed", o.id, null, "Order #" + o.number + " sent to Lightspeed.");
-      } });
-      actions.appendChild(toPos);
-    }
     var test = o.payment_mode === "test";
     if (!platform && !payfast && !o.yoco_order_id && o.status !== "cancelled" && (o.yoco_order_error || test)) {
       var toYoco = h("button", { class: "btn ghost", type: "button", text: "Send to Yoco", onclick: function () {
@@ -1008,8 +993,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         h("span", { class: "tag" + (o.status === "received" ? " sold" : ""), text: ORDER_LABELS[o.status] }),
         test ? h("span", { class: "tag", text: "Test" }) : null,
         payfast ? h("span", { class: "tag", text: "PayFast" }) : null,
-        o.yoco_order_id ? h("span", { class: "tag", text: "In Yoco" }) : null,
-        LIGHTSPEED_LABELS[o.lightspeed_status] ? h("span", { class: "tag", text: LIGHTSPEED_LABELS[o.lightspeed_status] }) : null
+        o.yoco_order_id ? h("span", { class: "tag", text: "In Yoco" }) : null
       ])),
       h("p", { class: "hint", text: when + (o.customer_phone ? " · " + o.customer_phone : "") + (o.customer_email ? " · " + o.customer_email : "") + (linked ? " · sent by Uber Eats" : platform ? " · added on the kitchen screen" : "") }),
       h("ul", { class: "order-lines" }, lines.map(function (l) {
@@ -1660,7 +1644,6 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     box.appendChild(yocoMatching());
     box.appendChild(kitchenCard());
     box.appendChild(uberCard());
-    box.appendChild(lightspeedCard());
     box.appendChild(xeroCard());
     box.appendChild(payfastPayments(st, conn));
     box.appendChild(yocoPayments(st, conn));
@@ -1669,11 +1652,12 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 
   // ---------- Products tab: the product list and the Menu check ----------
   // One product per SKU, and the SKU is the item code in Xero. The menu-check edge function compares each product with
-  // what Xero, Yoco and Lightspeed hold for that SKU. It only reads them: nothing here changes Xero, Yoco or Lightspeed.
+  // what Xero and Yoco hold for that SKU, and with the items on Uber Eats and Mr D. It changes none of them.
   var pcState = null; // the last check, as the menu-check function returned it
   var pcShowAll = false;
   try { pcShowAll = localStorage.getItem("products-show") === "all"; } catch (e) {}
-  var SYSTEMS = [["xero", "Xero"], ["yoco", "Yoco"], ["lightspeed", "Lightspeed"]];
+  var SYSTEMS = [["xero", "Xero"], ["yoco", "Yoco"], ["uber_eats", "Uber Eats"], ["mr_d", "Mr D"]];
+  var DELIVERY = { uber_eats: "Uber Eats", mr_d: "Mr D" };
   var KINDS = { item: "Sold on its own", extra: "Extra (added to something)", combo: "Combo", part: "Combo part (no charge)" };
   // Spontanik's Xero sales accounts.
   var XERO_ACCOUNTS = [["200", "Food - Pizza Sales"], ["201", "Food - Pasta Sales"], ["202", "Food - Shawarma Sales"], ["203", "Food - Other Sales"],
@@ -1711,8 +1695,14 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   function forBrand(brand) { return brand === null || brand === undefined || brand === state.brand; }
 
   function systemState(row, sys) {
-    if (!pcState.sources[sys]) return { text: "Not read", cls: "off" };
     var mine = row.issues.filter(function (i) { return i.system === sys; });
+    if (DELIVERY[sys]) {
+      // What it costs there. Not being there is fine.
+      var prices = row[sys].map(function (c) { return c.price ? rand(c.price) : "Listed"; });
+      prices = prices.filter(function (t, i) { return prices.indexOf(t) === i; });
+      return prices.length ? { text: prices.join(", "), cls: mine.some(function (i) { return i.level === "differs"; }) ? "bad" : "ok" } : { text: "Not listed", cls: "off" };
+    }
+    if (!pcState.sources[sys]) return { text: "Not read", cls: "off" };
     if (mine.some(function (i) { return i.level === "missing"; })) return { text: "Missing", cls: "bad" };
     if (mine.some(function (i) { return i.level === "differs"; })) return { text: "Differs", cls: "bad" };
     return { text: "Matches", cls: "ok" };
@@ -1727,7 +1717,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 
     var check = h("button", { class: "btn", type: "button", text: "Check again", onclick: function () {
       check.disabled = true;
-      check.textContent = "Reading Xero and Lightspeed…";
+      check.textContent = "Reading Xero and Uber Eats…";
       loadProducts(loadSeq, true);
     } });
     var add = h("button", { class: "btn ghost", type: "button", text: "+ Add product", onclick: function () { openProduct(null, {}); } });
@@ -1740,9 +1730,14 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     var lines = [];
     lines.push(d.about.xero ? "Xero: " + d.about.xero.name + ", items read " + when(d.about.xero.at) + "." : "Xero: not connected. Connect it in Tommy Sugo's Settings.");
     lines.push(d.sources.yoco ? "Yoco: kept up to date by itself (last full sync " + when((d.about.yoco[0] || {}).at) + ")." : "Yoco: nothing synced yet.");
-    lines.push(d.about.lightspeed ? "Lightspeed: location " + d.about.lightspeed.location + " (" + (d.about.lightspeed.mode === "live" ? "Live" : "Test") + "), " + d.about.lightspeed.items + " items read " + when(d.about.lightspeed.at) + "." : "Lightspeed: not set up.");
+    var stores = d.about.uber.filter(function (u) { return u.brand === state.brand; }), mrd = d.about.mrd[state.brand];
+    lines.push("Uber Eats: " + (!stores.length ? "no stores yet. Connect it in Settings." : stores.map(function (u) {
+      return u.name + (u.at ? ", " + plural(u.items, "item") + " read " + when(u.at) : ", nothing on its menu yet");
+    }).join("; ") + ". Press Check again to read the menus."));
+    lines.push("Mr D: " + (mrd.length ? plural(mrd.length, "item") + " typed in here." : "no menu yet. Mr D can't be read, so its menu is typed in here."));
     box.appendChild(h("ul", { class: "pc-sources" }, lines.map(function (t) { return h("li", { text: t }); })));
-    box.appendChild(h("p", { class: "section-note", text: "Every product's SKU is its Xero item code, and Yoco and Lightspeed should use the same one. This page only reads Xero, Yoco and Lightspeed. Fix what it finds there for now; pushing changes from here comes next." }));
+    box.appendChild(h("p", { class: "section-note", text: "Every product's SKU is its Xero item code, and Yoco should use the same one. A higher price on Uber Eats or Mr D is fine; a lower one is marked. Nothing here changes Xero, Yoco, Uber Eats or Mr D." }));
+    box.appendChild(h("div", { class: "inline", style: "margin:12px 0" }, [h("button", { class: "btn ghost", type: "button", text: (mrd.length ? "Edit" : "Add") + " the Mr D menu", onclick: openMrD })]));
 
     if (!d.products) {
       var fill = h("button", { class: "btn save", type: "button", text: "Fill from Xero", disabled: !d.sources.xero, onclick: function () {
@@ -1809,7 +1804,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     ]);
   }
 
-  // What Xero, Yoco and Lightspeed have that the product list doesn't.
+  // What the other systems have that the product list doesn't.
   function notInList() {
     var d = pcState, e = d.extra;
     var yoco = e.yoco.filter(function (y) {
@@ -1839,15 +1834,79 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
             } })]);
         }))]));
     }
-    if (e.lightspeed.length || e.lightspeedNoSku) {
-      parts.push(h("details", {}, [h("summary", { text: "In Lightspeed, not in the list (" + (e.lightspeed.length + e.lightspeedNoSku) + ")" }),
-        e.lightspeedNoSku ? h("p", { class: "hint", text: e.lightspeedNoSku + " active Lightspeed items have no SKU at all." }) : null,
-        h("ul", { class: "pc-extra" }, e.lightspeed.slice(0, 300).map(function (l) {
-          return h("li", {}, [h("span", { class: "tag", text: l.sku }), h("span", { text: (l.name || "") + " · " + rand(l.price) + (l.accounting_group ? " · " + l.accounting_group : "") })]);
-        }))]));
-    }
+    Object.keys(DELIVERY).forEach(function (ch) {
+      var loose = e[ch].filter(function (c) { return c.brand === state.brand; });
+      if (loose.length) parts.unshift(h("details", { open: true }, [h("summary", { text: "On " + DELIVERY[ch] + ", without a product (" + loose.length + ")" }),
+        h("p", { class: "hint", text: "Choose which product each one is. A suggestion is filled in where the names are alike: check it before you press Link." }),
+        h("ul", { class: "pc-extra" }, loose.map(linkRow))]));
+    });
     if (!parts.length) return h("div");
     return h("section", { class: "section" }, [h("div", { class: "section-head" }, [h("h2", { text: "Not in the product list" })])].concat(parts));
+  }
+
+  function storeName(c) {
+    var same = pcState.about.uber.filter(function (u) { return u.brand === c.brand; });
+    return c.channel === "uber_eats" && same.length > 1 ? same.filter(function (u) { return u.id === c.store_id; }).map(function (u) { return " · " + u.name; }).join("") : "";
+  }
+
+  function linkItem(b, c, sku, done) {
+    b.disabled = true;
+    return menuCheckCall("link", { id: c.id, sku: sku }).then(function () { toast(done); return loadProducts(loadSeq, false); })
+      .catch(function (e) { toast(e.message, true); b.disabled = false; });
+  }
+
+  // One item on a delivery menu, with the product to link it to.
+  function linkRow(c) {
+    var label = function (p) { return p.name + " (" + p.sku + ")" + (p.price ? " · " + rand(p.price) : ""); };
+    var choose = h("select", { class: "input", "aria-label": "Product for " + c.name, onchange: function () { go.disabled = !choose.value; } }, [h("option", { value: "", text: "Choose a product" })].concat(
+      pcState.rows.map(function (r) { return r.product; }).filter(function (p) { return forBrand(p.brand); })
+        .sort(function (a, b) { return a.name.localeCompare(b.name); })
+        .map(function (p) { return h("option", { value: p.sku, text: label(p), selected: p.sku === c.suggestion }); })));
+    var go = h("button", { class: "btn", type: "button", text: "Link", "aria-label": "Link " + c.name, disabled: !c.suggestion, onclick: function () { linkItem(go, c, choose.value, c.name + " is linked to " + choose.value + "."); } });
+    return h("li", { class: "pc-link" }, [h("span", { text: c.name + (c.price ? " · " + rand(c.price) : "") + (c.code ? " · " + c.code : "") + storeName(c) }), choose, go]);
+  }
+
+  // The items linked to a product by hand, to undo a wrong link. Null when there are none.
+  function linkedItems(sku) {
+    var row = pcState.rows.filter(function (r) { return r.sku === sku; })[0];
+    var linked = row ? row.uber_eats.concat(row.mr_d).filter(function (c) { return c.sku; }) : [];
+    return linked.length ? h("div", { class: "fld" }, [h("span", { class: "lbl", text: "Linked items" }), h("ul", { class: "pc-extra" }, linked.map(function (c) {
+      var b = h("button", { class: "btn ghost", type: "button", text: "Unlink", "aria-label": "Unlink " + c.name, onclick: function () {
+        linkItem(b, c, null, c.name + " is unlinked.").then(function () { if (!b.disabled) return; prodDlg.close(); });
+      } });
+      return h("li", {}, [h("span", { class: "tag", text: DELIVERY[c.channel] }), h("span", { text: c.name + (c.price ? " · " + rand(c.price) : "") + storeName(c) }), b]);
+    }))]) : null;
+  }
+
+  // Mr D's menu, as text: one item per line.
+  var mrdDlg = null;
+  function openMrD() {
+    if (mrdDlg) mrdDlg.remove();
+    var brand = state.brand;
+    var area = h("textarea", { class: "input", id: "mrd-text", rows: "14", spellcheck: "false", placeholder: "Margherita Large R140\nVeggie Large R160" });
+    area.value = pcState.about.mrd[brand].map(function (i) { return i.name + " " + rand(i.price); }).join("\n");
+    var err = h("p", { class: "msg err", role: "alert", hidden: true });
+    var save = h("button", { class: "btn save", type: "submit", text: "Save" });
+    mrdDlg = h("dialog", { "aria-labelledby": "mrd-title" }, [h("form", { class: "dlg", method: "dialog", novalidate: true, onsubmit: function (e) {
+      e.preventDefault();
+      save.disabled = true;
+      err.hidden = true;
+      menuCheckCall("save_mr_d", { brand: brand, text: area.value }).then(function (res) {
+        mrdDlg.close();
+        toast("Mr D menu saved: " + plural(res.items, "item") + ".");
+        loadProducts(loadSeq, false);
+      }).catch(function (x) { err.textContent = x.message; err.hidden = false; save.disabled = false; });
+    } }, [
+      h("header", {}, [h("h2", { id: "mrd-title", text: brandInfo(brand).label + " on Mr D" }), h("button", { class: "btn ghost", type: "button", text: "Close", onclick: function () { mrdDlg.close(); } })]),
+      h("div", { class: "body" }, [
+        h("div", { class: "fld" }, [h("label", { for: "mrd-text", text: "One item per line, with its price last" }), area,
+          h("p", { class: "hint", text: "This is only a copy for comparing prices. It doesn't change anything on Mr D. Take a line out to remove the item here." })]),
+        err]),
+      h("footer", {}, [h("div", { class: "right" }, [h("button", { class: "btn ghost", type: "button", text: "Cancel", onclick: function () { mrdDlg.close(); } }), save])])
+    ])]);
+    document.body.appendChild(mrdDlg);
+    mrdDlg.showModal();
+    area.focus();
   }
 
   // The product dialog, made once.
@@ -1884,13 +1943,13 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     var accounts = h("datalist", { id: "p-accounts" }, XERO_ACCOUNTS.map(function (a) { return h("option", { value: a[0], label: a[0] + " " + a[1] }); }));
     var body = h("div", { class: "body" }, [
       field("sku", "SKU (Xero item code)", h("input", { class: "input", value: v.sku || "", disabled: !isNew, autocapitalize: "characters", spellcheck: "false", maxlength: "25", oninput: drawSuggest })),
-      isNew ? suggest : h("p", { class: "hint", text: "The SKU can't change once a product exists: Xero, Yoco and Lightspeed are matched on it." }),
-      field("name", "Name", h("input", { class: "input", value: v.name || "", maxlength: "50" }), "As it should read in Xero and Lightspeed, up to 50 characters, e.g. “Pizza - Margarita Large”."),
+      isNew ? suggest : h("p", { class: "hint", text: "The SKU can't change once a product exists: Xero and Yoco are matched on it." }),
+      field("name", "Name", h("input", { class: "input", value: v.name || "", maxlength: "50" }), "As it should read in Xero, up to 50 characters, e.g. “Pizza - Margarita Large”."),
       h("div", { class: "brand-fields" }, [
         field("family", "Sold in sizes or types: item", h("input", { class: "input", value: v.family || "", placeholder: "e.g. Pizza Margherita" })),
         field("option", "This size or type", h("input", { class: "input", value: v.option_label || "", placeholder: "e.g. Large" }))
       ]),
-      h("p", { class: "hint", text: "Leave both blank when there's only one. In Yoco the sizes are variants of one item; in Lightspeed each size is its own item." }),
+      h("p", { class: "hint", text: "Leave both blank when there's only one. In Yoco the sizes are variants of one item." }),
       h("div", { class: "brand-fields" }, [
         field("brand", "Brand", h("select", { class: "input" }, [["tommy", "Tommy Sugo"], ["merles", "Merle's"], ["", "Both (drinks)"]].map(function (b) {
           return h("option", { value: b[0], text: b[1], selected: (v.brand || "") === b[0] });
@@ -1905,11 +1964,12 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       h("div", { class: "fld" }, [h("label", { for: "p-price", text: "Price (VAT included)" }), h("div", { class: "money" }, [(f.price = h("input", { class: "input", id: "p-price", type: "number", inputmode: "decimal", min: "0", step: "0.01", value: v.price == null ? "" : Number(v.price) }))])]),
       field("desc", "Description on Xero invoices", h("input", { class: "input", value: v.description || "" })),
       h("label", { class: "check" }, [(f.active = h("input", { type: "checkbox", checked: v.is_active !== false })), h("span", {}, ["In use", h("small", { text: "Untick for something no longer sold. It stays in the list, but isn't checked." })])]),
+      linkedItems(isNew ? null : v.sku),
       (f.err = h("p", { class: "msg err", role: "alert", hidden: true }))
     ]);
     var save = h("button", { class: "btn save", type: "submit", text: "Save" });
     var del = isNew ? null : h("button", { class: "btn ghost", type: "button", text: "Delete", onclick: async function () {
-      if (!confirm("Delete " + v.sku + " from the product list? Nothing changes in Xero, Yoco or Lightspeed.")) return;
+      if (!confirm("Delete " + v.sku + " from the product list? Nothing changes in Xero, Yoco, Uber Eats or Mr D.")) return;
       var res = await db.from("products").delete().eq("sku", v.sku);
       if (res.error) { toast("Couldn't delete: " + res.error.message, true); return; }
       prodDlg.close();
@@ -1954,7 +2014,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 
   // ---------- Settings: Xero ----------
   // The backend reads Spontanik's Xero items for the Menu check, through the business's own Xero app. The app's secret
-  // and the sign-in go to the xero-admin edge function and are never sent back. Set up on Tommy Sugo, like Lightspeed.
+  // and the sign-in go to the xero-admin edge function and are never sent back. Set up on Tommy Sugo, for both brands.
   var xeroState = null;
 
   async function xero(action, extra) {
@@ -2381,173 +2441,6 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       h("p", { class: "hint", text: "These were ordered, and the kitchen saw them, but their code isn't one of Yoco's. Publishing our menu fixes the codes." }),
       h("ul", {}, st.unmatched.map(function (u) { return h("li", { text: u.name + (u.sku ? " (" + u.sku + ")" : " (no code)") }); }))]));
     return yocoCard("Uber Eats", kids);
-  }
-
-  // ---------- Settings: the kitchen's Lightspeed K-Series POS ----------
-  // Paid website orders for both brands go to one Lightspeed location, set up on Tommy Sugo (the paying account). The
-  // access token goes to the lightspeed-admin edge function and is never sent back. "options" asks Lightspeed itself,
-  // so it's only called when someone presses Load.
-  var lsState = null;
-
-  async function lightspeed(action, extra) {
-    var res = await db.functions.invoke("lightspeed-admin", { body: Object.assign({ action: action }, extra || {}) });
-    if (res.error) {
-      var detail = null;
-      try { detail = await res.error.context.json(); } catch (e) {}
-      throw new Error((detail && detail.error) || "Couldn't reach the Lightspeed connection. Try again in a moment.");
-    }
-    if (!res.data || !res.data.ok) throw new Error((res.data && res.data.error) || "Something went wrong talking to Lightspeed.");
-    return res.data;
-  }
-
-  async function loadLightspeed(keepOptions) {
-    var seq = loadSeq, options = keepOptions && lsState ? lsState.options : null;
-    var next;
-    try { next = { status: await lightspeed("status"), options: options }; } catch (e) { next = { error: e.message, options: options }; }
-    if (seq !== loadSeq) return;
-    lsState = next;
-    drawYoco();
-  }
-
-  async function lsAct(button, label, fn, done, keepOptions) {
-    var was = button.textContent;
-    button.disabled = true;
-    if (label) button.textContent = label;
-    try {
-      await fn();
-      if (done) toast(done);
-      await loadLightspeed(keepOptions);
-    } catch (e) {
-      toast(e.message, true);
-      button.disabled = false;
-      if (label) button.textContent = was;
-    }
-  }
-
-  function lightspeedCard() {
-    if (state.brand !== "tommy") {
-      return yocoCard("Lightspeed kitchen POS", [h("p", { class: "yoco-status", text: "Merle's orders go to the kitchen's Lightspeed POS through Tommy Sugo's setup." }),
-        h("p", { class: "hint", text: "Change it in Tommy Sugo's Settings." })]);
-    }
-    if (!lsState) {
-      loadLightspeed();
-      return yocoCard("Lightspeed kitchen POS", [h("p", { text: "Loading…" })]);
-    }
-    if (lsState.error && !lsState.status) return yocoCard("Lightspeed kitchen POS", [h("p", { class: "notice", text: lsState.error })]);
-    var conn = lsState.status.connection || {};
-    var opts = lsState.options;
-    var connected = !!conn.lightspeed_location_id;
-    var kids = [];
-
-    kids.push(h("p", { class: "yoco-status", text: !conn.lightspeed_token_hint ? "Not connected: paid orders don't go to Lightspeed."
-      : !connected ? "Token saved (ending ••" + conn.lightspeed_token_hint + "). Choose the location below to switch it on."
-      : (conn.lightspeed_mode === "live" ? "Live: paid orders go to " : "Test: paid orders, test payments included, go to ") +
-        (conn.lightspeed_location_name || "location " + conn.lightspeed_location_id) + "." }));
-    kids.push(h("p", { class: "hint", text: "Orders arrive in the POS as paid to-go orders, with each customer's choices on the docket. The POS (an iPad) has to be on and online to take them. Statuses come back from Lightspeed: Ready in the POS marks the order ready here, and closing the bill marks it collected." }));
-
-    // 1. The access token
-    var tokenInput = h("input", { class: "input", id: "ls-token", type: "password", autocomplete: "new-password", spellcheck: "false",
-      placeholder: conn.lightspeed_token_hint ? "Saved, ending ••" + conn.lightspeed_token_hint : "Paste the access token" });
-    var saveToken = h("button", { class: "btn", type: "button", text: conn.lightspeed_token_hint ? "Replace token" : "Save token", onclick: function () {
-      var value = tokenInput.value.trim();
-      if (!value) { toast("Paste the access token first.", true); tokenInput.focus(); return; }
-      lsAct(saveToken, "Checking with Lightspeed…", async function () { await lightspeed("save_token", { token: value }); }, "Access token saved.");
-    } });
-    kids.push(h("div", { class: "fld" }, [h("label", { for: "ls-token", text: "Lightspeed access token" }), h("div", { class: "inline" }, [tokenInput, saveToken]),
-      h("p", { class: "hint", text: "From TabletPOS. Paste it here only: not into email or chat. It's stored encrypted and can't be read back. Saving checks it with Lightspeed." })]));
-
-    if (conn.lightspeed_token_hint) {
-      // 2. Where orders go
-      var load = h("button", { class: "btn ghost", type: "button", text: opts ? "Reload from Lightspeed" : "Load from Lightspeed", onclick: function () {
-        var loc = $("ls-location") ? $("ls-location").value : String(conn.lightspeed_location_id || "");
-        var was = load.textContent;
-        load.disabled = true;
-        load.textContent = "Asking Lightspeed…";
-        lightspeed("options", { location: loc }).then(function (res) {
-          if (!res.paymentMethods && res.locations.length === 1 && !loc) return lightspeed("options", { location: res.locations[0].id });
-          return res;
-        }).then(function (res) {
-          lsState.options = res;
-          drawYoco();
-          if (res.problems && res.problems.length) toast("Some lists didn't load: " + res.problems.join(" "), true);
-        }).catch(function (e) {
-          toast(e.message, true);
-          load.disabled = false;
-          load.textContent = was;
-        });
-      } });
-      kids.push(h("div", { class: "inline" }, [load]));
-
-      if (opts) {
-        var chosenLoc = String(conn.lightspeed_location_id || (opts.locations[0] && opts.locations[0].id) || "");
-        var locSel = h("select", { class: "input", id: "ls-location", onchange: function () { load.click(); } },
-          opts.locations.map(function (l) { return h("option", { value: l.id, text: l.name + " (" + l.id + ")", selected: l.id === chosenLoc }); }));
-        var pmSel = h("select", { class: "input", id: "ls-payment" }, [h("option", { value: "", text: "None: send orders unpaid" })].concat(
-          (opts.paymentMethods || []).map(function (p) { return h("option", { value: p.code, text: p.name + " (" + p.code + ")", selected: p.code === conn.lightspeed_payment_method }); })));
-        var opSel = h("select", { class: "input", id: "ls-profile" }, [h("option", { value: "", text: "Lightspeed's default" })].concat(
-          (opts.orderProfiles || []).map(function (p) { return h("option", { value: p.code, text: p.name + " (" + p.code + (p.mode ? ", " + p.mode.toLowerCase().replace("_", " ") : "") + ")", selected: p.code === conn.lightspeed_order_profile }); })));
-        var modeSel = h("select", { class: "input", id: "ls-mode" }, [
-          h("option", { value: "test", text: "Test: a demo business; test payments are sent too", selected: conn.lightspeed_mode !== "live" }),
-          h("option", { value: "live", text: "Live: the kitchen; only real payments are sent", selected: conn.lightspeed_mode === "live" })
-        ]);
-        var ready = opts.readiness;
-        var readyLine = !ready ? null : h("p", { class: "hint", text: "Ready for online orders: " + (ready.status === "READY" ? "yes" : "no") +
-          (ready.posStatus ? " (sales period " + String(ready.posStatus.salesPeriod || "?").toLowerCase() + ", " + (ready.posStatus.availableDevices ? "a POS device is online" : "no POS device online") + ")" : "") + "." });
-        var saveSettings = h("button", { class: "btn", type: "button", text: connected ? "Save changes" : "Save and switch on", onclick: function () {
-          if (!pmSel.value && !confirm("No payment method is chosen, so orders will arrive in the POS unpaid. Carry on?")) return;
-          if (modeSel.value === "live" && conn.lightspeed_mode !== "live" && !confirm("Switch to live? Paid website orders will go to the kitchen's POS.")) return;
-          var locName = locSel.options[locSel.selectedIndex] ? locSel.options[locSel.selectedIndex].text : "";
-          lsAct(saveSettings, "Saving…", async function () {
-            await lightspeed("save_settings", { location: locSel.value, locationName: locName.replace(/ \(\d+\)$/, ""), paymentMethod: pmSel.value, orderProfile: opSel.value, mode: modeSel.value });
-          }, "Lightspeed settings saved, and Lightspeed will report back on orders.", true);
-        } });
-        kids.push(h("div", { class: "fld" }, [h("label", { for: "ls-location", text: "Location" }), locSel, readyLine]));
-        kids.push(h("div", { class: "fld" }, [h("label", { for: "ls-payment", text: "Payment method for website payments" }), pmSel,
-          h("p", { class: "hint", text: "Ask TabletPOS to add one called PayFast, so website takings show separately in Lightspeed and Xero." })]));
-        kids.push(h("div", { class: "fld" }, [h("label", { for: "ls-profile", text: "Order profile" }), opSel,
-          h("p", { class: "hint", text: "Choose the take-away one, so orders print and route like collections." })]));
-        kids.push(h("div", { class: "fld" }, [h("label", { for: "ls-mode", text: "Mode" }), modeSel]));
-        kids.push(h("div", { class: "inline" }, [saveSettings]));
-      }
-
-      // 3. Which Lightspeed item each website item is
-      var slots = lsState.status.slots || [];
-      var items = opts && opts.items ? opts.items : null;
-      var known = {};
-      (items || []).forEach(function (i) { known[i.sku] = i.name; });
-      var list = items ? h("datalist", { id: "ls-items" }, items.map(function (i) { return h("option", { value: i.sku, text: i.name + (i.active ? "" : " (inactive)") }); })) : null;
-      var linked = slots.filter(function (s) { return s.sku; }).length;
-      var rows = slots.map(function (s) {
-        var input = h("input", { class: "input", type: "text", autocomplete: "off", spellcheck: "false", list: items ? "ls-items" : null,
-          "data-kind": s.kind, "data-item": s.item_id, "data-variant": s.variant_id, "data-was": s.sku, value: s.sku, placeholder: "SKU",
-          "aria-label": "Lightspeed SKU for " + s.name, oninput: function () {
-            name.textContent = this.value.trim() ? (known[this.value.trim()] || (items ? "Not a Lightspeed SKU at this location" : "")) : "";
-          } });
-        var name = h("span", { class: "hint", text: s.sku ? (known[s.sku] || (items ? "Not a Lightspeed SKU at this location" : "")) : "" });
-        return h("li", { class: "ls-link" }, [
-          h("span", {}, [h("span", { class: "tag brand-" + s.brand, text: brandInfo(s.brand).label }), " ", s.kind === "shop" ? "Shop · " : "", s.name, s.hidden ? " (hidden)" : ""]),
-          input, name
-        ]);
-      });
-      var saveLinks = h("button", { class: "btn", type: "button", text: "Save item links", onclick: function () {
-        var changed = Array.prototype.filter.call(document.querySelectorAll(".ls-link input"), function (i) { return i.value.trim() !== (i.getAttribute("data-was") || ""); })
-          .map(function (i) { return { kind: i.getAttribute("data-kind"), item_id: i.getAttribute("data-item"), variant_id: i.getAttribute("data-variant") || "", sku: i.value.trim() }; });
-        if (!changed.length) { toast("Nothing has changed."); return; }
-        lsAct(saveLinks, "Saving…", async function () { await lightspeed("save_skus", { links: changed }); }, "Item links saved.", true);
-      } });
-      kids.push(h("h3", { text: "Item links (" + linked + " of " + slots.length + " linked)" }));
-      kids.push(h("p", { class: "hint", text: "Each website item needs the SKU of the Lightspeed item it's rung up as. An order with an unlinked item isn't sent; the Orders screen says which item is missing, and you can send it again once it's linked." + (items ? "" : " Press Load from Lightspeed to pick from Lightspeed's items.") }));
-      if (list) kids.push(list);
-      kids.push(h("ul", { class: "ls-links" }, rows));
-      kids.push(h("div", { class: "inline" }, [saveLinks]));
-
-      var remove = h("button", { class: "btn ghost", type: "button", text: "Disconnect Lightspeed", onclick: function () {
-        if (!confirm("Disconnect Lightspeed? Paid orders stop going to the POS, and the saved token is deleted. Item links are kept.")) return;
-        lsAct(remove, "Disconnecting…", async function () { await lightspeed("remove"); }, "Lightspeed disconnected.");
-      } });
-      kids.push(h("div", { class: "inline" }, [remove]));
-    }
-    return yocoCard("Lightspeed kitchen POS", kids);
   }
 
   function payfastPayments(st, conn) {
