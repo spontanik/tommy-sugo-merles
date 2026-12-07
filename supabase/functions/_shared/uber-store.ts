@@ -41,7 +41,8 @@ export function readStatus(json: Json): StoreStatus | null {
   const reason = String(json?.offline_reason ?? "").toUpperCase();
   const known = Object.hasOwn(WHY, reason) ? WHY[reason] : { why: "Not taking orders", canOpen: true };
   const until = Date.parse(String(json?.is_offline_until ?? ""));
-  return { open: false, ...known, until: Number.isFinite(until) ? new Date(until).toISOString() : null };
+  // Uber says 31 December 2099 when there's no end.
+  return { open: false, ...known, until: until < Date.UTC(2099, 0) ? new Date(until).toISOString() : null };
 }
 
 // The store's usual preparation time in minutes. Null when Uber doesn't say.
