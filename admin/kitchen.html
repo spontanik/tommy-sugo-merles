@@ -60,6 +60,10 @@ textarea.input { min-height: 72px; resize: vertical; }
 .clock { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .bar .grow { flex: 1 1 auto; }
 .bar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.gone { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; background: var(--late); color: #000; font-weight: 800; font-size: 20px; padding: 8px 16px; border-top: 2px solid #000; }
+.gone .btn { background: #000; border-color: #000; color: var(--ink); }
+.accept-by { font-weight: 800; margin: 0; color: var(--new); font-variant-numeric: tabular-nums; }
+.accept-by.late { color: var(--late); }
 .offline { background: var(--late); color: #000; font-weight: 800; padding: 8px 16px; }
 
 /* The three columns: New, Preparing, Ready */
@@ -91,6 +95,7 @@ textarea.input { min-height: 72px; resize: vertical; }
 .lines li { display: flex; gap: 10px; }
 .lines .q { font-weight: 800; min-width: 2.2em; }
 .lines .b { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.lines .ask { display: block; background: var(--new); color: #000; font-size: 16px; font-weight: 800; padding: 4px 8px; margin-top: 4px; overflow-wrap: anywhere; }
 .note { background: var(--new); color: #000; font-weight: 800; padding: 8px 10px; margin: 0; overflow-wrap: anywhere; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .actions .input { flex: 1 1 120px; width: auto; font-size: 20px; letter-spacing: .2em; }
@@ -133,8 +138,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 .check input { width: 22px; height: 22px; }
 
 /* Options for one item */
-#opts { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
-#opts form { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+#opts, #decline { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+#opts form, #decline form { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
 #opts fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 #opts legend { font-weight: 800; margin-bottom: 4px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -175,6 +180,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       </div>
     </div>
     <div class="offline" id="offline" role="alert" hidden></div>
+    <div id="gone" role="alert"></div>
   </header>
   <main class="board" id="board" aria-live="polite"></main>
 </div>
@@ -223,6 +229,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   </form>
 </dialog>
 
+<dialog id="decline" aria-labelledby="decline-title">
+  <form method="dialog">
+    <h3 id="decline-title"></h3>
+    <p class="hint" id="decline-hint"></p>
+    <div class="row" id="decline-reasons"></div>
+    <button class="btn ghost" type="submit">Keep the order</button>
+  </form>
+</dialog>
+
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="../js/supabase-config.js"></script>
@@ -240,11 +255,16 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   var CHANNELS = { website: "Website", mr_d: "Mr D", uber_eats: "Uber Eats" };
   var BRANDS = { tommy: "Tommy Sugo", merles: "Merle's" };
   var COLUMNS = [["received", "New", "new"], ["preparing", "Preparing", "prep"], ["ready", "Ready", "ready"]];
-  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,kitchen_note,customer_name,payment_mode,paid_at,created_at,order_lines(brand,name,qty,position)";
+  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,kitchen_note,customer_name,payment_mode,paid_at,created_at,platform_order_id,platform_state,platform_accept_by,platform_changed_at,platform_error,due_at,order_lines(brand,name,qty,position,note)";
+  var ACTIVE = ["received", "preparing", "ready"];
+  var GONE_MS = 1800000; // how long the screen keeps saying Uber cancelled an order, until someone taps OK
+  var UNACCEPTED_MS = 30000; // an Uber Eats order nobody has accepted chimes again this often
+  // The keys are the kitchen function's DECLINE_REASONS.
+  var DECLINE = [["item", "An item is finished"], ["busy", "Too busy"], ["closed", "Kitchen is closed"], ["customer", "Customer asked to cancel"]];
   // Admin is the page beside this one: / on admin.spontanik.co.za, index.html in a local copy.
   var ADMIN_URL = /\/admin\//.test(location.pathname) ? "index.html" : "/";
 
-  var state = { user: null, isAdmin: false, orders: [], seen: null, sig: "", codes: {}, timer: null, lastOk: null, started: false,
+  var state = { gone: {}, changed: {}, user: null, isAdmin: false, orders: [], seen: null, sig: "", codes: {}, timer: null, lastOk: null, started: false,
     sound: true, wake: null, lastChime: 0 };
   try { state.sound = localStorage.getItem("kitchen-sound") !== "off"; } catch (e) {}
 
@@ -382,8 +402,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 
   async function poll() {
     clearTimeout(state.timer);
+    // Orders in the kitchen, and any that Uber cancelled a moment ago, so nobody carries on making them.
+    var since = new Date(Date.now() - GONE_MS).toISOString();
     var res = await db.from("orders").select(ORDER_COLUMNS)
-      .in("status", ["received", "preparing", "ready"]).not("paid_at", "is", null)
+      .or("status.in.(" + ACTIVE.join(",") + "),and(status.eq.cancelled,cancel_reason.eq.platform,cancelled_at.gte." + since + ")").not("paid_at", "is", null)
       .order("paid_at", { ascending: true }).limit(200);
     if (!state.user) return;
     if (res.error) {
@@ -397,8 +419,17 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     state.timer = setTimeout(poll, POLL_MS);
   }
 
-  function took(rows) {
+  function took(all) {
+    var rows = all.filter(function (o) { return ACTIVE.indexOf(o.status) >= 0; });
+    drawGone(all.filter(function (o) { return ACTIVE.indexOf(o.status) < 0; }));
     var fresh = [];
+    rows.forEach(function (o) {
+      if (state.seen && state.seen[o.id] && o.platform_changed_at && state.changed[o.id] !== o.platform_changed_at) {
+        beep(3);
+        toast(title(o) + " was changed by the customer.", true);
+      }
+      state.changed[o.id] = o.platform_changed_at;
+    });
     var seen = {};
     rows.forEach(function (o) {
       seen[o.id] = true;
@@ -411,13 +442,31 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     if (fresh.length) { beep(3); state.lastChime = Date.now(); toast(fresh.length === 1 ? "New order." : fresh.length + " new orders."); }
     // Someone left a new order unstarted: chime again now and then.
     var waiting = rows.filter(function (o) { return o.status === "received"; });
-    if (!first && waiting.length && Date.now() - state.lastChime > REMIND_MS) { beep(2); state.lastChime = Date.now(); }
+    var unaccepted = rows.some(function (o) { return o.platform_state === "offered"; });
+    if (!first && (waiting.length || unaccepted) && Date.now() - state.lastChime > (unaccepted ? UNACCEPTED_MS : REMIND_MS)) { beep(2); state.lastChime = Date.now(); }
     document.title = (waiting.length ? "(" + waiting.length + ") " : "") + "Kitchen";
     // Redraw only when something changed, so a half-typed collection code isn't wiped.
     var sig = JSON.stringify(rows);
     var typing = document.activeElement && document.activeElement.hasAttribute("data-code-for");
     if (sig !== state.sig && !typing) { state.sig = sig; draw(); }
     else tick();
+  }
+
+  // Uber or the customer cancelled these. Each stays on the screen until someone taps OK.
+  function drawGone(list) {
+    var show = list.filter(function (o) { return state.gone[o.id] !== "ok"; });
+    if (show.some(function (o) { return !state.gone[o.id]; })) beep(4);
+    var box = $("gone");
+    // Redrawn only when it changes, so it isn't read out again on every poll.
+    var sig = show.map(function (o) { return o.id; }).join();
+    show.forEach(function (o) { state.gone[o.id] = "shown"; });
+    if (box.getAttribute("data-sig") === sig) return;
+    box.setAttribute("data-sig", sig);
+    box.textContent = "";
+    show.forEach(function (o) {
+      box.appendChild(h("div", { class: "gone" }, [h("span", { text: title(o) + " was cancelled. Don't make it." }),
+        h("button", { class: "btn", type: "button", text: "OK", onclick: function () { state.gone[o.id] = "ok"; drawGone(list); } })]));
+    });
   }
 
   function minutesSince(o) { return Math.floor((Date.now() - new Date(o.paid_at || o.created_at)) / 60000); }
@@ -428,8 +477,22 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       var o = state.orders.filter(function (x) { return x.id === el.getAttribute("data-age"); })[0];
       if (o) paintAge(el, o);
     });
+    document.querySelectorAll("[data-accept-by]").forEach(paintAcceptBy);
   }
   setInterval(tick, 10000);
+
+  // How long is left to accept, before Uber cancels the order.
+  function paintAcceptBy(el) {
+    var left = Math.floor((new Date(el.getAttribute("data-accept-by")) - Date.now()) / 60000);
+    el.textContent = left >= 1 ? "Accept within " + left + " min" : "Accept now: Uber is about to cancel it";
+    el.className = "accept-by" + (left < 4 ? " late" : "");
+  }
+
+  // "18:30", or "Tue 18:30" when it isn't today.
+  function dueText(o) {
+    var d = new Date(o.due_at);
+    return (d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString("en-ZA", { weekday: "short" }) + " ") + hhmm(d);
+  }
 
   function paintAge(el, o) {
     var m = minutesSince(o);
@@ -477,8 +540,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       (into || actions).appendChild(b);
       return b;
     }
-    if (o.status === "received") btn("Start", "go big", "set_status", { status: "preparing" });
-    if (o.status === "preparing") btn("Ready", "done big", "set_status", { status: "ready" });
+    // An order that came from Uber itself has to be accepted before anything else.
+    var linked = !!o.platform_order_id;
+    var offered = o.platform_state === "offered";
+    if (offered) btn("Accept", "go big", "accept", null, title(o) + " accepted.");
+    if (o.status === "received" && !offered) btn("Start", "go big", "set_status", { status: "preparing" });
+    if (o.status === "preparing" && !offered) btn("Ready", "done big", "set_status", { status: "ready" });
     if (o.status === "ready" && platform) btn("Picked up", "ghost big", "collect", null, title(o) + " collected.");
     if (o.status === "ready" && !platform) {
       var id = "code-" + o.id;
@@ -492,8 +559,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       actions.appendChild(input);
       actions.appendChild(collect);
     }
-    if (o.status !== "received") btn(o.status === "ready" ? "Back to preparing" : "Back to new", "linkish", "back", null, null, sub);
-    if (platform) {
+    if (linked && o.status === "ready" && o.platform_error) btn("Tell Uber again", "ghost", "tell_ready", null, "Uber knows " + title(o) + " is ready.");
+    if (o.status !== "received" && o.platform_state !== "ready") btn(o.status === "ready" ? "Back to preparing" : "Back to new", "linkish", "back", null, null, sub);
+    if (linked) {
+      sub.appendChild(h("button", { class: "linkish", type: "button", text: offered ? "Can't make it" : "Cancel", onclick: function () { decline(o); } }));
+    } else if (platform) {
       var cancel = h("button", { class: "linkish", type: "button", text: "Cancel", onclick: function () {
         if (!confirm("Cancel " + title(o) + "? Only do this if it was added by mistake or cancelled on " + CHANNELS[o.channel] + ".")) return;
         act(cancel, "cancel", o, null, title(o) + " cancelled.");
@@ -501,22 +571,47 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       sub.appendChild(cancel);
     }
 
+    var acceptBy = offered ? h("p", { "data-accept-by": o.platform_accept_by }) : null;
+    if (acceptBy) paintAcceptBy(acceptBy);
+
     return h("li", { class: "card" + (state.fresh && state.fresh.indexOf(o.id) >= 0 ? " fresh" : "") }, [
       h("div", { class: "card-head" }, [
         h("div", { class: "ref" }, [h("small", { text: platform ? CHANNELS[o.channel] : "Website · collect" }), platform ? o.platform_ref : "#" + o.number]),
         age
       ]),
       h("div", { class: "tags" }, brands.map(function (b) { return h("span", { class: "tag" + (b === "tommy" ? " solid" : ""), text: BRANDS[b] || b }); })
+        .concat(o.due_at ? [h("span", { class: "tag test", text: "For " + dueText(o) })] : [])
+        .concat(o.platform_changed_at ? [h("span", { class: "tag test", text: "Changed " + hhmm(new Date(o.platform_changed_at)) })] : [])
         .concat(o.payment_mode === "test" ? [h("span", { class: "tag test", text: "Test" })] : [])),
+      acceptBy,
       o.customer_name ? h("p", { class: "who", text: o.customer_name }) : null,
       h("ul", { class: "lines" }, lines.map(function (l) {
         return h("li", {}, [h("span", { class: "q", text: l.qty + "×" }),
-          h("span", {}, [mixed && l.brand ? h("span", { class: "b", text: BRANDS[l.brand] || l.brand }) : null, l.name])]);
+          h("span", {}, [mixed && l.brand ? h("span", { class: "b", text: BRANDS[l.brand] || l.brand }) : null, l.name,
+            l.note ? h("span", { class: "ask", text: l.note }) : null])]);
       })),
       o.kitchen_note ? h("p", { class: "note", text: o.kitchen_note }) : null,
+      o.platform_error ? h("p", { class: "err", text: "Uber hasn't been told it's ready. " + o.platform_error }) : null,
       actions,
       sub.children.length ? sub : null
     ]);
+  }
+
+  // Uber wants a reason, and tells the customer.
+  function decline(o) {
+    var offered = o.platform_state === "offered";
+    $("decline-title").textContent = (offered ? "Can't make " : "Cancel ") + title(o) + "?";
+    $("decline-hint").textContent = "Uber Eats cancels the order and tells the customer. This can't be undone.";
+    var box = $("decline-reasons");
+    box.textContent = "";
+    DECLINE.forEach(function (r) {
+      var b = h("button", { class: "btn big", type: "button", text: r[1], onclick: function () {
+        $("decline").close();
+        act(b, "cancel", o, { reason: r[0] }, title(o) + " cancelled on Uber Eats.");
+      } });
+      box.appendChild(b);
+    });
+    $("decline").showModal();
   }
 
   function draw() {

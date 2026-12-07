@@ -25,6 +25,11 @@ Deno.serve(async (req) => {
   const { data: order, error } = await db.from("orders").select("*").eq("id", String(id)).maybeSingle();
   if (error || !order) return reply({ ok: false, error: "We can't find that order." });
 
+  // Uber has to hear about these, and the kitchen screen is what tells it.
+  if (order.platform_order_id && ["set_status", "cancel"].includes(action)) {
+    return reply({ ok: false, error: "Uber Eats orders are accepted, made and cancelled on the kitchen screen." });
+  }
+
   // Only moves on if the order is still where the screen thought it was, in case two people are using the screen.
   const move = async (from: string[], changes: object) => {
     const { data, error } = await db.from("orders").update(changes).eq("id", order.id).in("status", from).select("id").maybeSingle();

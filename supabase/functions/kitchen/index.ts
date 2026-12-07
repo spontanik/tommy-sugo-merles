@@ -4,6 +4,8 @@
 import { adminClient } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
 import { BACK, cleanRef, cleanText, FORWARD, KitchenError, PLATFORMS, priceQuickAdd } from "../_shared/kitchen.ts";
+import { DECLINE_REASONS, stateOf } from "../_shared/uber-order.ts";
+import { fetchOrder, saveUberOrder, tellAccepted, tellCancelled, tellReady, UberError } from "../_shared/uber.ts";
 
 const BRANDS = ["tommy", "merles"];
 // Invites land on the admin page, which can set a password. It sends kitchen logins on to the kitchen screen.
@@ -34,7 +36,7 @@ Deno.serve(async (req) => {
   try {
     switch (action) {
       case "add_order": return await addOrder(db, userId, body);
-      case "set_status": case "back": case "collect": case "cancel": return await changeOrder(db, action, body);
+      case "set_status": case "back": case "collect": case "cancel": case "accept": case "tell_ready": return await changeOrder(db, action, body);
       case "invite_staff": case "remove_staff":
         if (!admin) return reply({ ok: false, error: "Only an admin can change kitchen logins." }, 403);
         return action === "invite_staff" ? await inviteStaff(db, userId, body) : await removeStaff(db, body);
@@ -99,8 +101,11 @@ async function addOrder(db: Db, userId: string, body: Record<string, unknown>) {
 }
 
 async function changeOrder(db: Db, action: string, body: Record<string, unknown>) {
-  const { data: order, error } = await db.from("orders").select("id, status, channel, collection_code").eq("id", String(body.id)).maybeSingle();
+  const { data: order, error } = await db.from("orders").select("id, number, brand, status, channel, collection_code, platform_order_id, platform_state")
+    .eq("id", String(body.id)).maybeSingle();
   if (error || !order) throw new KitchenError("We can't find that order.");
+  // An order that came from Uber itself, not one typed in: Uber has to hear what the kitchen does with it.
+  const uberId = order.platform_order_id as string | null;
 
   // Only moves on if the order is still where the screen thought it was, in case two screens are open.
   const move = async (from: string[], changes: object) => {
@@ -110,14 +115,35 @@ async function changeOrder(db: Db, action: string, body: Record<string, unknown>
   };
 
   switch (action) {
+    case "accept": {
+      if (!uberId) throw new KitchenError("This order doesn't need accepting.");
+      if (!["received", "preparing", "ready"].includes(order.status)) throw new KitchenError("This order isn't in the kitchen any more.");
+      if (order.platform_state !== "offered") return reply({ ok: true });
+      await askUber(db, order.brand, uberId, () => tellAccepted(db, order.brand, uberId, order.number), true);
+      const { error } = await db.from("orders").update({ platform_state: "accepted", platform_error: null }).eq("id", order.id).eq("platform_state", "offered");
+      if (error) throw new Error("Couldn't save that the order is accepted: " + error.message);
+      return reply({ ok: true });
+    }
     case "set_status": {
       const step = FORWARD[String(body.status)];
       if (!step) throw new KitchenError("That isn't a step this order can move to.");
-      return await move([step.from], { status: body.status, [step.at]: new Date().toISOString() });
+      if (uberId && order.platform_state === "offered") throw new KitchenError("Accept this order first.");
+      const moved = await move([step.from], { status: body.status, [step.at]: new Date().toISOString() });
+      // The food is ready whether or not Uber can be reached, so the order moves on first.
+      if (uberId && body.status === "ready" && (await moved.clone().json()).ok) await sendReady(db, order.brand, order.id, uberId);
+      return moved;
+    }
+    case "tell_ready": {
+      if (!uberId || order.status !== "ready") throw new KitchenError("This order isn't waiting for Uber.");
+      if (order.platform_state !== "ready" && !(await sendReady(db, order.brand, order.id, uberId))) {
+        throw new KitchenError("Uber still can't be told. Mark it ready on the Uber Eats tablet.");
+      }
+      return reply({ ok: true });
     }
     case "back": {
       const step = BACK[order.status];
       if (!step) throw new KitchenError("This order can't go back a step.");
+      if (order.platform_state === "ready") throw new KitchenError("Uber already knows this order is ready.");
       return await move([order.status], { status: step.to, [step.clear]: null });
     }
     case "collect": {
@@ -131,10 +157,50 @@ async function changeOrder(db: Db, action: string, body: Record<string, unknown>
       // Website orders are cancelled in /admin, where the refund is explained. Here: a platform order typed in by mistake,
       // or cancelled on the platform.
       if (order.channel === "website") throw new KitchenError("Cancel website orders on the admin Orders tab.");
+      if (!["received", "preparing", "ready"].includes(order.status)) throw new KitchenError("This order isn't in the kitchen any more.");
+      if (uberId) {
+        const reason = String(body.reason ?? "");
+        if (!Object.hasOwn(DECLINE_REASONS, reason)) throw new KitchenError("Choose why the order can't be made.");
+        await askUber(db, order.brand, uberId, () => tellCancelled(db, order.brand, uberId, order.platform_state === "offered", reason));
+        // Uber's own notice of this can get here first and cancel it as Uber's doing. It was ours.
+        return await move(["received", "preparing", "ready", "cancelled"], { status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: "staff" });
+      }
       return await move(["received", "preparing", "ready"], { status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: "staff" });
     }
   }
   throw new KitchenError("Unknown action.");
+}
+
+// Tells Uber something that only counts once Uber agrees. If Uber refuses, the order may have moved on there already
+// (accepted on Uber's tablet, cancelled by the customer, timed out), so Uber is asked where it is and ours follows.
+async function askUber(db: Db, brand: string, uberId: string, tell: () => Promise<unknown>, accepting = false) {
+  try {
+    await tell();
+  } catch (e) {
+    if (!(e instanceof UberError)) throw e;
+    let now = "";
+    try {
+      const uber = await fetchOrder(db, brand, uberId);
+      await saveUberOrder(db, brand, uber);
+      now = stateOf(uber);
+    } catch { /* Uber can't be reached at all: the first error says so. */ }
+    if (accepting && now === "accepted") return;
+    if (now === "failed") throw new KitchenError("This order was already cancelled on Uber Eats.");
+    throw new KitchenError(`${e.message} Try again, or use the Uber Eats tablet.`);
+  }
+}
+
+// Tells Uber's courier the food is ready. If that fails the order says so on the screen, with a button to try again.
+async function sendReady(db: Db, brand: string, orderId: string, uberId: string) {
+  let problem: string | null = null;
+  try {
+    await tellReady(db, brand, uberId);
+  } catch (e) {
+    problem = (e as Error).message;
+  }
+  const { error } = await db.from("orders").update(problem ? { platform_error: problem } : { platform_state: "ready", platform_error: null }).eq("id", orderId);
+  if (error) console.error(JSON.stringify({ uber: "couldn't save what Uber said", order: orderId, reason: error.message }));
+  return !problem;
 }
 
 async function inviteStaff(db: Db, adminId: string, body: Record<string, unknown>) {
