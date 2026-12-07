@@ -1,6 +1,7 @@
 // Pure logic for the product list and the Menu check, with no Deno or network dependencies so it can be tested on its
-// own: reading Xero's and Lightspeed's items, filling the product list the first time, and comparing every product
-// with what Xero, Yoco and Lightspeed hold for its SKU.
+// own: reading Xero's items, filling the product list the first time, and comparing every product with what Xero and Yoco
+// hold for its SKU, and with the items on Uber Eats and Mr D that are linked to it.
+import { type Channel, type ChannelItem, CHANNELS, suggestProduct } from "./channel-items.ts";
 
 // deno-lint-ignore no-explicit-any
 type Raw = any;
@@ -18,7 +19,6 @@ export type Product = {
   description: string;
   is_active: boolean;
   yoco_id?: string | null;
-  lightspeed_id?: number | null;
 };
 
 export type XeroItem = {
@@ -45,17 +45,6 @@ export type YocoRow = {
   price: number | null;
   is_available: boolean;
   is_deleted: boolean;
-};
-
-export type LightspeedItem = {
-  id: number;
-  sku: string | null;
-  name: string | null;
-  docket_name: string | null;
-  price: number | null;
-  accounting_group: string | null;
-  item_type: string | null;
-  active: boolean;
 };
 
 const num = (v: unknown): number | null => {
@@ -89,38 +78,6 @@ export function xeroItemRow(raw: Raw): XeroItem | null {
     tax_type: text(sales.TaxType ?? sales.taxType),
     is_sold: pick("IsSold") !== false,
     xero_updated_at: xeroDate(pick("UpdatedDateUTC")),
-  };
-}
-
-// Lightspeed's lists come back in a few shapes: a bare array, or an object holding one. This finds the array of
-// objects with an id, up to three levels down.
-export function findList(json: Raw, depth = 3): Raw[] {
-  if (Array.isArray(json)) return json;
-  if (!json || typeof json !== "object" || depth === 0) return [];
-  for (const value of Object.values(json)) {
-    if (Array.isArray(value) && value.some((v) => v && typeof v === "object" && "id" in v)) return value;
-  }
-  for (const value of Object.values(json)) {
-    const found = findList(value, depth - 1);
-    if (found.length) return found;
-  }
-  return [];
-}
-
-// One item from GET /items/v1/items. Its price is the default price, or failing that the first in its list.
-export function lightspeedItemRow(raw: Raw): LightspeedItem | null {
-  const id = Number(raw?.id);
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
-  const prices: Raw[] = Array.isArray(raw.prices) ? raw.prices : [];
-  return {
-    id,
-    sku: text(raw.sku),
-    name: text(raw.name),
-    docket_name: text(raw.docketName),
-    price: num(raw.defaultPrice ?? prices.find((p) => /default/i.test(String(p?.name ?? "")))?.amount ?? prices[0]?.amount),
-    accounting_group: text(raw.accountingGroup?.name),
-    item_type: text(raw.itemType),
-    active: raw.active !== false,
   };
 }
 
@@ -207,18 +164,19 @@ export function nextCode(prefix: string, taken: Iterable<string>): string | null
   return next < (Number(p[2]) + 1) * 1000 ? p.slice(0, 2) + String(next) : null;
 }
 
-export type Issue = { system: "admin" | "xero" | "yoco" | "lightspeed"; level: "missing" | "differs" | "note"; text: string };
+export type Issue = { system: "admin" | "xero" | "yoco" | Channel; level: "missing" | "differs" | "note"; text: string };
 
 export type CheckRow = {
   sku: string;
   product: Product;
   xero: XeroItem | null;
   yoco: YocoRow[];
-  lightspeed: LightspeedItem | null;
+  uber_eats: ChannelItem[];
+  mr_d: ChannelItem[];
   issues: Issue[];
 };
 
-export type Sources = { xero: boolean; yoco: boolean; lightspeed: boolean };
+export type Sources = { xero: boolean; yoco: boolean };
 
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? "").trim().replace(/\s+/g, " ").toLowerCase() === (b ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -232,22 +190,23 @@ export function menuCheck(
   products: Product[],
   xero: XeroItem[],
   yocoRows: YocoRow[],
-  lightspeed: LightspeedItem[],
+  channelItems: ChannelItem[],
   sources: Sources,
 ) {
   const xeroByCode = new Map(xero.map((x) => [x.code, x]));
   const yoco = uniqueYoco(yocoRows).filter((r) => !r.is_deleted);
   const yocoBySku = new Map<string, YocoRow[]>();
   for (const r of yoco) if (r.sku) yocoBySku.set(r.sku, [...(yocoBySku.get(r.sku) ?? []), r]);
-  const lsBySku = new Map<string, LightspeedItem[]>();
-  for (const l of lightspeed) if (l.sku) lsBySku.set(l.sku, [...(lsBySku.get(l.sku) ?? []), l]);
+  const known = new Set(products.map((p) => p.sku));
+  // An item on a delivery menu is the product an admin linked it to, or the one whose SKU it carries.
+  const productOf = (c: ChannelItem) => c.sku ?? (c.code && known.has(c.code) ? c.code : null);
 
   const rows: CheckRow[] = products.filter((p) => p.is_active).map((p) => {
     const issues: Issue[] = [];
     const x = xeroByCode.get(p.sku) ?? null;
     const ys = yocoBySku.get(p.sku) ?? [];
-    const ls = lsBySku.get(p.sku) ?? [];
-    const l = ls[0] ?? null;
+    const listed = (channel: Channel) => channelItems.filter((c) => c.channel === channel && productOf(c) === p.sku);
+    const uber_eats = listed("uber_eats"), mr_d = listed("mr_d");
 
     if (p.price === null) issues.push({ system: "admin", level: "missing", text: "No price set." });
     if (!p.xero_account) issues.push({ system: "admin", level: "missing", text: "No Xero sales account set." });
@@ -281,27 +240,25 @@ export function menuCheck(
       }
     }
 
-    if (sources.lightspeed) {
-      if (!l) issues.push({ system: "lightspeed", level: "missing", text: "No Lightspeed item has this SKU." });
-      else {
-        if (ls.length > 1) issues.push({ system: "lightspeed", level: "differs", text: `${ls.length} Lightspeed items share this SKU.` });
-        if (!same(l.name, p.name)) issues.push({ system: "lightspeed", level: "note", text: `Named “${l.name ?? ""}” in Lightspeed.` });
-        if (priceDiffers(p.price, l.price)) issues.push({ system: "lightspeed", level: "differs", text: `${rands(l.price)} in Lightspeed, ${rands(p.price)} here.` });
-        if (!l.active) issues.push({ system: "lightspeed", level: "differs", text: "Archived in Lightspeed." });
-      }
+    // Not everything is sold for delivery, so a product that isn't there is fine. So is a higher price, which covers the
+    // platform's share. A lower one is probably an old price.
+    for (const c of [...uber_eats, ...mr_d]) {
+      if (!c.price || !priceDiffers(p.price, c.price)) continue;
+      const less = c.price < p.price!;
+      issues.push({ system: c.channel, level: less ? "differs" : "note", text: `${rands(c.price)} on ${CHANNELS[c.channel]}, ${less ? "less than " : ""}${rands(p.price)} here.` });
     }
-    return { sku: p.sku, product: p, xero: x, yoco: ys, lightspeed: l, issues };
+    return { sku: p.sku, product: p, xero: x, yoco: ys, uber_eats, mr_d, issues };
   });
 
   // What the other systems have that the product list doesn't.
-  const known = new Set(products.map((p) => p.sku));
+  const loose = (channel: Channel) => channelItems.filter((c) => c.channel === channel && !productOf(c)).map((c) => ({ ...c, suggestion: suggestProduct(c, products) }));
   const extra = {
     xero: sources.xero ? xero.filter((x) => x.is_sold && !known.has(x.code)) : [],
     yoco: sources.yoco
       ? yoco.filter((y) => (y.kind === "variant" || y.sku) && (!y.sku || !known.has(y.sku)))
       : [],
-    lightspeed: sources.lightspeed ? lightspeed.filter((l) => l.active && l.sku && !known.has(l.sku)) : [],
-    lightspeedNoSku: sources.lightspeed ? lightspeed.filter((l) => l.active && !l.sku).length : 0,
+    uber_eats: loose("uber_eats"),
+    mr_d: loose("mr_d"),
   };
   return { rows, extra };
 }

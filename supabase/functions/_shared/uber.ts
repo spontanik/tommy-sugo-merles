@@ -427,3 +427,32 @@ async function replaceLines(db: SupabaseClient, orderId: string, lines: object[]
   const gone = await db.from("order_lines").delete().in("id", old.data.map((l) => l.id));
   if (gone.error) throw new Error("Couldn't remove the order's old items: " + gone.error.message);
 }
+
+// ---------- The Products tab's copy of what's on Uber Eats ----------
+// Reads every store's menu. Returns what went wrong, in words: one store failing leaves the copy of it as it was.
+export async function refreshUberItems(db: SupabaseClient): Promise<string[]> {
+  const { data: stores, error } = await db.from("uber_stores").select("store_id, name, brand, linked_at");
+  if (error) return ["Couldn't read the list of Uber Eats stores."];
+  const problems = await Promise.all((stores as Store[]).map(async (store) => {
+    try {
+      const at = new Date().toISOString();
+      const rows = theirItems(await fetchMenu(db, store)).map((i) => ({
+        channel: "uber_eats", brand: store.brand, store_id: store.store_id, item_id: i.id, code: i.sku || null, name: i.name || "Unnamed", price: i.cents / 100, synced_at: at,
+      }));
+      // sku isn't in the rows, so the links made by hand stay.
+      const saved = rows.length ? await db.from("channel_items").upsert(rows, { onConflict: "channel,store_id,item_id" }) : null;
+      if (saved?.error) throw new Error("couldn't save its menu");
+      const gone = await db.from("channel_items").delete().eq("channel", "uber_eats").eq("store_id", store.store_id).lt("synced_at", at);
+      if (gone.error) throw new Error("couldn't tidy up its menu");
+      return null;
+    } catch (e) {
+      return `Uber Eats, ${store.name || store.store_id}: ${(e as Error).message}`;
+    }
+  }));
+  // Stores that aren't ours to see any more.
+  let old = db.from("channel_items").delete().eq("channel", "uber_eats");
+  if (stores.length) old = old.not("store_id", "in", `(${stores.map((s) => `"${s.store_id}"`).join(",")})`);
+  const dropped = await old;
+  if (dropped.error) problems.push("Couldn't tidy up the items of old Uber Eats stores.");
+  return problems.filter((p) => p !== null);
+}
