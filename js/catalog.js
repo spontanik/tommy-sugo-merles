@@ -28,8 +28,24 @@
   var style = document.createElement("style");
   style.textContent =
     "[data-section][hidden],[data-section-block][hidden]{display:none!important}" +
-    ".item-thumb{display:block;width:100%;max-height:200px;object-fit:cover;margin-bottom:8px}" +
-    ".pz .item-thumb{grid-column:1/-1}" +
+    // A menu item with a photo, as on a food ordering app: a small square photo on the left, and the words beside it.
+    // The photo's border is the one the brand's buttons and shop products have.
+    ".with-photo{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:16px;align-items:start}" +
+    ".item-thumb{display:block;box-sizing:border-box;width:112px;height:112px;object-fit:cover;border:" + (brand === "tommy" ? "2px solid var(--rule)" : "3px solid var(--ink)") + "}" +
+    ".with-photo .row{font-size:20px}" +
+    "@media (max-width:400px){.with-photo{grid-template-columns:96px minmax(0,1fr);column-gap:12px}.item-thumb{width:96px;height:96px}}" +
+    "@media (max-width:380px){.with-photo{grid-template-columns:80px minmax(0,1fr)}.item-thumb{width:80px;height:80px}}" +
+    // The price and the Add button sit together at the far right: on the name's line, or, beside a photo, on a line
+    // below the words so a long name keeps its room. If they don't fit next to each other, the button drops below.
+    ".add-right.add-right{display:flex;flex-flow:row wrap;justify-content:flex-end;align-items:center;gap:4px 12px}" +
+    ".add-right > .row.row{display:contents}" +
+    ".add-right .row > :first-child,.add-right > .name{flex:1 1 0;min-width:0}" +
+    ".add-right .row > span + span,.add-right > .p{order:1}" +
+    ".add-right > .order-opts{order:2;margin:0}" +
+    ".add-right > .desc{order:3;flex:0 0 100%}" +
+    ".with-photo > .add-right .row > :first-child,.with-photo > .add-right > .name{flex:0 0 100%}" +
+    ".with-photo > .add-right > .desc{order:0}" +
+    "@media (max-width:400px){.add-right.add-right{column-gap:6px}}" +
     ".product.sold-out .ill{opacity:.45}" +
     ".product .sold{font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:13px}" +
     ".product .stock{margin:0;font-weight:700;font-size:14px}" +
@@ -152,14 +168,23 @@
   }
 
   function menuItem(it, kind) {
+    var words = menuWords(it, kind);
+    // Tommy Sugo's items without a photo keep their button below the words, on the left.
+    if (it.image_url || (brand !== "tommy" && words.classList.contains("item"))) words.classList.add("add-right");
+    if (!it.image_url) return words;
+    var box = el("div", "with-photo");
+    box.appendChild(img(it.image_url, "item-thumb", it.name));
+    box.appendChild(words);
+    return box;
+  }
+
+  function menuWords(it, kind) {
     var order = orderControls(it);
     var hasDesc = !!(it.description && it.description.trim());
     var desc = hasDesc ? el("p", "desc", it.description) : null;
-    var thumb = it.image_url ? img(it.image_url, "item-thumb", it.name) : null;
 
     if (brand === "tommy" && kind !== "single") {
       var pz = el("div", "pz");
-      if (thumb) pz.appendChild(thumb);
       pz.appendChild(el("span", "name", it.name));
       // One price, the Collect price: the delivery apps set their own. A Deliver price kept in the admin isn't shown.
       pz.appendChild(priceCell("p", it));
@@ -168,12 +193,11 @@
       return pz;
     }
 
-    var row = el("div", "row" + (hasDesc || thumb ? "" : " small") + (kind === "cd" ? " pr" : ""));
+    var row = el("div", "row" + (hasDesc || it.image_url ? "" : " small") + (kind === "cd" ? " pr" : ""));
     row.appendChild(el("span", null, it.name));
     row.appendChild(priceCell(null, it));
-    if (!hasDesc && !thumb && !order) return row;
+    if (!hasDesc && !it.image_url && !order) return row;
     var item = el("div", "item");
-    if (thumb) item.appendChild(thumb);
     item.appendChild(row);
     if (desc) item.appendChild(desc);
     if (order) item.appendChild(order);
