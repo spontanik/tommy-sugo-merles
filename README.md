@@ -11,7 +11,7 @@ the page if Supabase isn't configured or can't be reached.
 | `js/sites.js` | Where each site lives (spontanik.co.za and its subdomains), and the links between them |
 | `vercel.json`, `.vercelignore` | Vercel: which page each address serves, and what's left out of the deployment |
 | `docs/domains-and-email.md` | Setting up the domains, Vercel, and email from the brand domains |
-| `admin/index.html` | Housemates: sign in, pick a brand, then edit its Menu, Shop and Settings (see below) |
+| `admin/index.html` | Housemates: sign in, pick a brand, or Both brands for what they share (see below) |
 | `js/supabase-config.js` | Supabase project URL and publishable key (safe to publish) |
 | `js/catalog-config.js` | The fallback list of sections and price columns, used if the `brands` and `sections` tables can't be read, plus the price column labels |
 | `js/catalog.js` | Loads live items into the public pages, with Add buttons on orderable menu items |
@@ -50,14 +50,27 @@ GitHub Pages still serves the old `spontanik.github.io/tommy-sugo-merles` addres
 
 ## The admin (Housemates)
 
-One sign-in for both brands. The switch in the top bar picks the brand, and each brand has three tabs:
+One sign-in for both brands. The switch in the top bar picks a brand, or **Both brands** for what they share.
+
+Each brand has:
+
+- **Orders**: orders holding something of its own.
 
 - **Menu** and **Shop**: the brand's sections, each holding its items. Add, edit (title, price columns, hidden),
   reorder and delete sections, and edit, add, hide, reorder and delete the items in them, upload images, mark shop
   items sold out. Every change saves straight away.
-- **Settings**: the brand's name and site page (kept on screen until **Save settings**), and the Yoco connection.
+- **Settings**: its name and site page (kept on screen until **Save settings**), matching its items to Yoco, its Uber
+  Eats connection and its Mr D menu. Only its own Yoco items and the shared drinks are offered (`yocoBrand`).
 
-The place you're in is in the URL, so a link opens it directly: `#tommy/menu`, `#tommy/shop`, `#merles/settings` and so
+Both brands has:
+
+- **Orders**: every order, for the one kitchen.
+- **Products**: the one product list, filtered by brand, compared with Xero, Yoco, Uber Eats and Mr D.
+- **Events** and **Gallery**: the pages both brands share.
+- **Settings**: the Yoco account and sync, Xero, PayFast, Yoco Checkout, order emails and kitchen logins. The backend
+  still keeps a Yoco connection and catalogue copy per brand, so the Yoco buttons act on both, one after the other.
+
+The place you're in is in the URL, so a link opens it directly: `#tommy/menu`, `#tommy/shop`, `#both/products` and so
 on. Without one, the admin reopens where you last were (saved in the browser under `housemates-admin`).
 
 Every admin can edit both brands: `admins` has no brand column.
@@ -144,10 +157,10 @@ location for recording sales.
 
 - `orders.brands` says which brands are in an order; each `order_lines.brand` says whose the line is. A single-brand
   order has `brand` set to that brand; one holding both is filed under the account it's paid through (`tommy`).
-- The admin's **Orders** tab shows the selected brand's orders (including mixed ones) or, with **Both stores**, every
+- The admin's **Orders** tab shows the selected brand's orders (including mixed ones) or, under **Both brands**, every
   order for the one kitchen. Each order then carries brand tags, and a mixed order's lines say whose they are.
 
-Website orders are paid through **PayFast**, so Yoco only takes payments at events. PayFast is set up in Tommy Sugo's
+Website orders are paid through **PayFast**, so Yoco only takes payments at events. PayFast is set up in Both brands,
 **Settings** (merchant ID, merchant key, passphrase, and sandbox or live), and `orders.payment_provider` records who took
 each payment. Yoco Checkout is only used if PayFast's details are removed.
 
@@ -176,7 +189,7 @@ Both brands. Merle's sells through Tommy Sugo's Yoco account (`SHARES_ACCOUNT_OF
 
 - **Direction:** the sync only reads from Yoco and never changes anything there.
 - **Yoco owns** the price and availability of any website item matched to it. A database trigger enforces this, so a save from the admin can't override a matched price. **The website keeps** names, descriptions, images, order, and what's hidden.
-- **Set up in the admin, under Tommy Sugo → Settings:** add the API key (or use the edge function secret), pick a location if there are several, Sync now, Match Items, then turn on live updates. These save straight away, separately from Save settings.
+- **Set up in the admin, under Both brands → Settings:** add the API key (or use the edge function secret), pick a location if there are several, Sync now, then turn on live updates. Match Items is in each brand's Settings. These save straight away.
 - **Credentials:** a key saved in the admin is encrypted in Supabase Vault and can't be read back. If there isn't one, the functions use the edge function secret `YOCO_API_KEY_TOMMY` or `YOCO_API_KEY`. The webhook signing secret is saved to Vault automatically.
 - **Unavailable items:** when Yoco disables or deletes a matched item, its price goes blank: "–" with no Add button on the menu, "Sold out" in the shop. It comes back when Yoco re-enables it.
 - **Not synced:** stock counts (not available from Yoco's API, so stock is kept in the admin; see Ordering) and new Yoco items (listed in Settings, never published automatically).

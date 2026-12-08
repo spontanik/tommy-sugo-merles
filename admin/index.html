@@ -63,6 +63,7 @@ h1, h2, h3 { margin: 0; line-height: 1.1; font-weight: 800; }
 .bar .wordmark { font-size: 24px; }
 .switch { display: inline-flex; border: 2px solid #f2f2f2; max-width: 100%; }
 .switch button { min-height: 44px; padding: 0 14px; border: 0; background: transparent; color: #f2f2f2; font-weight: 700; cursor: pointer; position: relative; }
+@media (max-width: 480px) { .switch { width: 100%; } .switch button { flex: 1 1 auto; padding: 0 6px; font-size: 15px; } }
 .switch button:hover { text-decoration: underline; }
 .switch button[aria-pressed="true"] { background: #f2f2f2; color: #000; }
 .switch button:focus-visible { z-index: 1; }
@@ -200,8 +201,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .dlg footer .right { display: flex; gap: 12px; margin-left: auto; }
 .price-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; align-items: end; }
 .yoco-links { display: flex; flex-direction: column; gap: 12px; }
-/* Orders: just this brand, or both stores (one kitchen makes both, and an order can hold both). */
+/* Rows of choices above a list: which products to show, and the link to the kitchen screen above the orders. */
 .scope-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.section-note + .scope-switch { margin-top: 16px; }
 .scope-switch .btn[aria-pressed="false"] { background: transparent; color: inherit; }
 .tag.brand-tommy { background: #000; color: #f2f2f2; }
 .tag.brand-merles { background: #f2f2f2; color: #000; border: 2px solid #000; }
@@ -269,6 +271,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     <div class="switch" role="group" aria-label="Brand">
       <button type="button" id="switch-tommy" data-brand-btn="tommy" aria-pressed="false">Tommy Sugo</button>
       <button type="button" id="switch-merles" data-brand-btn="merles" aria-pressed="false">Merle's Schnitz</button>
+      <button type="button" id="switch-both" data-brand-btn="both" aria-pressed="false">Both brands</button>
     </div>
     <div class="who">
       <span id="who-email"></span>
@@ -514,16 +517,28 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   var catalog = { ok: false, missing: false, brands: {}, sections: [] };
   var settings = null; // the Settings tab's unsaved draft
   var YOCO_BRANDS = ["tommy", "merles"]; // brands connected to Yoco; must match BRANDS in the edge functions
-  // Merle's shares Tommy Sugo's Yoco account, so its catalogue copy holds both brands' items. Only these categories
-  // count as Merle's own when listing Yoco items that aren't on the website yet. Combo parts never go on the website.
-  var YOCO_OWN_CATEGORIES = { merles: /^MERLE'?S\b(?! COMBO PARTS)/i };
+  // The brands share one Yoco account, so each brand's copy of its items holds both brands' items. The Yoco category says
+  // whose an item is: "Merle's …" is Merle's, drinks are for both (null), and the rest is Tommy Sugo's. Same rule as
+  // brandOf in the menu-check function.
+  function yocoBrand(category) {
+    return /^MERLE'?S\b/i.test(category || "") ? "merles" : /^(HOT DRINKS|COLD DRINKS|BAR)$/i.test(category || "") ? null : "tommy";
+  }
   var yocoState = null; // the Yoco part of Settings, which saves straight away rather than with the draft
   var yocoOnlyUnmatched = false;
   var YOCO_COLS = { price: "yoco_id" }; // the website prices that can follow a Yoco item
 
+  // "both" is the part for what the brands share: their orders together, the product list, the events and gallery pages,
+  // and the accounts behind both sites. Everything else belongs to one brand.
+  var BRAND_VIEWS = ["orders", "menu", "shop", "settings"];
+  var VIEWS = { tommy: BRAND_VIEWS, merles: BRAND_VIEWS, both: ["orders", "products", "events", "gallery", "settings"] };
+  function isShared() { return state.brand === "both"; }
+
   function parseRoute(hash) {
-    var m = /^#(tommy|merles)\/(orders|menu|shop|products|events|gallery|settings)$/.exec(hash || "");
-    return m ? { brand: m[1], view: m[2] } : null;
+    var m = /^#(tommy|merles|both)\/([a-z]+)$/.exec(hash || "");
+    if (!m) return null;
+    if (VIEWS[m[1]].indexOf(m[2]) >= 0) return { brand: m[1], view: m[2] };
+    // Products, Events and Gallery used to be on each brand, so an old bookmark can still ask for them there.
+    return VIEWS.both.indexOf(m[2]) >= 0 ? { brand: "both", view: m[2] } : null;
   }
 
   (function restoreRoute() {
@@ -653,7 +668,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       return;
     }
     show("app");
-    if (xeroReturn) { state.brand = "tommy"; state.view = "settings"; finishXero(); }
+    if (xeroReturn) { state.brand = "both"; state.view = "settings"; finishXero(); }
     if (uberReturn) { state.brand = uberReturn.state.split("-")[1]; state.view = "settings"; finishUber(); }
     drawChrome();
     load();
@@ -726,6 +741,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   function isLive(brand) { return catalog.ok && !!catalog.brands[brand]; }
 
   function brandInfo(brand) {
+    if (brand === "both") return { key: "both", label: "Both brands" };
     return catalog.brands[brand] || { key: brand, label: CFG.brands[brand].label, page: CFG.brands[brand].page };
   }
 
@@ -748,7 +764,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       b.setAttribute("aria-pressed", String(key === brand));
     });
     document.querySelectorAll("[data-view-btn]").forEach(function (b) {
-      b.setAttribute("aria-selected", String(b.getAttribute("data-view-btn") === state.view));
+      var view = b.getAttribute("data-view-btn");
+      b.hidden = VIEWS[brand].indexOf(view) < 0;
+      b.setAttribute("aria-selected", String(view === state.view));
     });
     $("panel").setAttribute("aria-labelledby", "tab-" + state.view);
     var id = $("brand-id");
@@ -756,13 +774,17 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     if (brand === "tommy") {
       id.appendChild(h("img", { class: "mark", src: "../tommy-mark.png", alt: "" }));
       id.appendChild(h("div", { class: "name", text: info.label }));
-    } else {
+    } else if (brand === "merles") {
       id.appendChild(h("img", { class: "logo", src: "../merles-logo.svg", alt: info.label }));
+    } else {
+      id.appendChild(h("div", { class: "name", text: info.label }));
     }
     var hash = state.view === "menu" || state.view === "shop" ? "#" + state.view : "";
     // On spontanik.co.za each brand has its own subdomain, so the page set in Settings only matters elsewhere.
+    $("view-site").hidden = isShared() && state.view !== "events" && state.view !== "gallery";
     $("view-site").href = state.view === "events" ? window.Sites.url("events", "#circuit")
       : state.view === "gallery" ? window.Sites.url("gallery")
+      : isShared() ? window.Sites.url("home")
       : window.Sites.live ? window.Sites.url(brand, hash) : "../" + info.page + hash;
     saveRoute();
   }
@@ -773,12 +795,17 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     state.brand = next.brand;
     state.view = next.view;
     settings = null;
+    ordersKnown = null; // a different list of orders: don't call everything in it new
     drawChrome();
     load();
   }
 
   document.querySelectorAll("[data-brand-btn]").forEach(function (b) {
-    b.addEventListener("click", function () { go({ brand: b.getAttribute("data-brand-btn"), view: state.view }); });
+    b.addEventListener("click", function () { 
+      // Stay on the same tab where there is one, such as Orders or Settings.
+      var brand = b.getAttribute("data-brand-btn");
+      go({ brand: brand, view: VIEWS[brand].indexOf(state.view) >= 0 ? state.view : VIEWS[brand][1] });
+    });
   });
   document.querySelectorAll("[data-view-btn]").forEach(function (b) {
     b.addEventListener("click", function () { go({ brand: state.brand, view: b.getAttribute("data-view-btn") }); });
@@ -787,7 +814,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     var r = parseRoute(location.hash);
     if (!r || $("app").hidden) return;
     // A save in an open dialog goes to the current brand and view, so they can't change underneath it.
-    if ($("dlg").open || $("sec-dlg").open || $("ev-dlg").open || $("gal-dlg").open) { saveRoute(); return; }
+    if (document.querySelector("dialog[open]")) { saveRoute(); return; }
     go(r);
   });
 
@@ -840,10 +867,11 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       await loadCatalog();
       if (seq !== loadSeq) return;
       drawChrome();
-      startSettings();
+      if (!isShared()) startSettings();
       yocoState = null;
       drawSettings();
       loadYoco();
+      if (!isShared()) loadMrD();
       return;
     }
     var res = await Promise.all([
@@ -868,10 +896,6 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   var ordersRows = [];
   var ordersCodes = {}; // what's been typed into each collection code box, kept across redraws
   var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,platform_order_id,kitchen_note,customer_name,customer_email,customer_phone,collect_from,total,payment_mode,payment_provider,created_at,paid_at,yoco_order_id,yoco_order_error,email_sent_at,email_error,order_lines(brand,name,qty,unit_price,position,note)";
-  // "one": orders holding the selected brand (a mixed order shows for both brands). "both": every order, for one screen
-  // in the kitchen. Remembered on this computer.
-  var ordersScope = "one";
-  try { if (localStorage.getItem("orders-scope") === "both") ordersScope = "both"; } catch (e) {}
   var ORDER_ACTIVE = ["received", "preparing", "ready"];
   var ORDER_LABELS = { received: "New", preparing: "Preparing", ready: "Ready", collected: "Collected", cancelled: "Cancelled" };
   // Where an order came from. Mr D and Uber Eats orders are typed in on the kitchen screen (/kitchen).
@@ -900,15 +924,10 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   }
 
   async function loadOrders(seq, force) {
-    var brand = state.brand;
-    if (YOCO_BRANDS.indexOf(brand) < 0) {
-      $("panel").textContent = "";
-      $("panel").appendChild(h("p", { class: "empty-row", text: "Online orders aren't switched on for " + brandInfo(brand).label + " yet." }));
-      return;
-    }
     // Paid orders only: unpaid ones, and ones released for not being paid in time, aren't the kitchen's business.
     var query = db.from("orders").select(ORDER_COLUMNS).not("paid_at", "is", null);
-    query = ordersScope === "both" ? query.overlaps("brands", YOCO_BRANDS) : query.contains("brands", [brand]);
+    // An order can hold both brands' items: it shows for each of them.
+    query = isShared() ? query.overlaps("brands", YOCO_BRANDS) : query.contains("brands", [state.brand]);
     var res = await query.order("created_at", { ascending: false }).limit(100);
     if (seq !== loadSeq) return;
     if (res.error) {
@@ -937,7 +956,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     var brands = o.brands && o.brands.length ? o.brands : [state.brand];
     var mixed = brands.length > 1;
     // Showing both stores, or an order holding both: say whose each order (and each line) is.
-    var brandTags = ordersScope === "both" || mixed ? brands.map(function (b) { return h("span", { class: "tag brand-" + b, text: brandInfo(b).label }); }) : [];
+    var brandTags = isShared() || mixed ? brands.map(function (b) { return h("span", { class: "tag brand-" + b, text: brandInfo(b).label }); }) : [];
     var actions = h("div", { class: "order-actions" });
     function act(label, cls, action, extra, done) {
       var b = h("button", { class: "btn" + cls, type: "button", text: label, onclick: function () { runOrderAct(b, action, o.id, extra, done); } });
@@ -1007,20 +1026,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   function drawOrders() {
     var box = $("panel");
     box.textContent = "";
-    function scopeBtn(scope, label) {
-      return h("button", { class: "btn small", type: "button", "aria-pressed": String(ordersScope === scope), text: label, onclick: function () {
-        if (ordersScope === scope) return;
-        ordersScope = scope;
-        try { localStorage.setItem("orders-scope", scope); } catch (e) {}
-        clearTimeout(ordersTimer);
-        ordersKnown = null; // a different list: don't call everything in it new
-        loadOrders(loadSeq, true);
-      } });
-    }
-    box.appendChild(h("div", { class: "scope-switch", role: "group", "aria-label": "Which orders to show" }, [
-      h("span", { class: "hint", text: "Show orders for" }),
-      scopeBtn("one", brandInfo(state.brand).label + " only"),
-      scopeBtn("both", "Both stores"),
+    box.appendChild(h("div", { class: "scope-switch" }, [
+      h("span", { class: "hint", text: isShared() ? "Every order, for both brands." : "Orders with something from " + brandInfo(state.brand).label + "." }),
       h("a", { class: "btn small ghost", href: KITCHEN_URL, text: "Open the kitchen screen" })
     ]));
     var active = ordersRows.filter(function (o) { return ORDER_ACTIVE.indexOf(o.status) >= 0; })
@@ -1261,7 +1268,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     $("f-yoco-hint").textContent = !catalogue
       ? "Couldn't load the Yoco items, so these links can't be changed right now."
       : !canLink
-        ? "Sync with Yoco in Settings to choose an item here."
+        ? "Sync with Yoco in Both brands, Settings, to choose an item here."
         : (state.view === "menu" && !$("f-yoco").querySelector("select").value ? "Without a Yoco item, this item won't show on the menu. " : "") +
           "A matched price follows Yoco. Saving changes it on the live site straight away." + (hasDeliver ? " Deliver prices stay as set here." : "");
   }
@@ -1402,6 +1409,14 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   function drawSettings() {
     var box = $("panel");
     box.textContent = "";
+    if (isShared()) {
+      box.appendChild(foldAllBar());
+      box.appendChild(h("p", { class: "section-note" }, ["The accounts behind both sites. Each brand's name, Yoco matching, Uber Eats and Mr D are in its own Settings: ",
+        h("a", { href: "#tommy/settings", text: brandInfo("tommy").label }), " and ", h("a", { href: "#merles/settings", text: brandInfo("merles").label }), "."]));
+      box.appendChild(h("div", { id: "yoco-panel" }));
+      drawYoco();
+      return;
+    }
     var s = settings;
     if (!s.live) {
       box.appendChild(h("p", { class: "notice", text: catalog.missing
@@ -1411,7 +1426,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     var label = h("input", { class: "input", id: "b-label", value: s.label, required: true, disabled: !s.live, oninput: function () { s.label = this.value; drawStatus(); } });
     var page = h("input", { class: "input", id: "b-page", value: s.page, required: true, disabled: !s.live, oninput: function () { s.page = this.value; drawStatus(); } });
     box.appendChild(foldAllBar());
-    box.appendChild(h("p", { class: "section-note", text: "Menu and shop sections are on the Menu and Shop tabs, with their items." }));
+    box.appendChild(h("p", { class: "section-note" }, ["Menu and shop sections are on the Menu and Shop tabs, with their items. Yoco, Xero, payments, emails and kitchen logins are in ",
+      h("a", { href: "#both/settings", text: "Both brands" }), "."]));
     box.appendChild(foldSection("brand", ["Brand"], null, [
       h("div", { class: "brand-fields" }, [
         h("div", { class: "fld" }, [h("label", { for: "b-label", text: "Name" }), label]),
@@ -1427,17 +1443,18 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       ]));
       drawStatus();
     }
-    if (YOCO_BRANDS.indexOf(state.brand) >= 0) {
-      box.appendChild(h("div", { id: "yoco-panel" }));
-      drawYoco();
-    }
+    box.appendChild(h("div", { id: "yoco-panel" }));
+    drawYoco();
   }
 
-  // ---------- Settings: the brand's Yoco connection ----------
+  // ---------- Settings: Yoco, payments and emails ----------
   // Separate from the draft above: these save straight away. The API key goes to the yoco-admin edge function and is
   // never sent back. Prices flow one way, from Yoco to the site.
-  async function yoco(action, extra) {
-    var res = await db.functions.invoke("yoco-admin", { body: Object.assign({ action: action, brand: state.brand }, extra || {}) });
+  // The brands share one Yoco account, and payments and emails for both go through PAY_BRAND (PAYS_THROUGH in the edge
+  // functions). The backend still keeps a connection and a copy of the items for each brand, so yocoBoth keeps them alike.
+  var PAY_BRAND = "tommy";
+  async function yoco(action, extra, brand) {
+    var res = await db.functions.invoke("yoco-admin", { body: Object.assign({ action: action, brand: brand || PAY_BRAND }, extra || {}) });
     if (res.error) {
       var detail = null;
       try { detail = await res.error.context.json(); } catch (e) {}
@@ -1447,23 +1464,37 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     return res.data;
   }
 
+  // One after the other. If the second brand fails, the first is already done, and the message says which one failed.
+  async function yocoBoth(action, extra) {
+    for (var i = 0; i < YOCO_BRANDS.length; i++) {
+      try { await yoco(action, extra, YOCO_BRANDS[i]); } catch (e) { throw new Error(brandInfo(YOCO_BRANDS[i]).label + ": " + e.message); }
+    }
+  }
+
   function fetchYocoCatalogue(brand) {
     return db.from("yoco_catalogue").select("*").eq("brand", brand).order("category").order("name").order("option_label");
   }
 
+  // For both brands, the connections. For one brand, its website items and the Yoco items to match them to.
   async function loadYoco() {
-    var brand = state.brand, seq = loadSeq;
-    if (YOCO_BRANDS.indexOf(brand) < 0) return;
-    var results = await Promise.all([
-      fetchYocoCatalogue(brand),
-      db.from("menu_items").select("*").eq("brand", brand).order("sort_order").order("name"),
-      db.from("shop_items").select("*").eq("brand", brand).order("sort_order").order("name")
-    ]);
-    var bad = results.filter(function (r) { return r.error; })[0];
-    var status = null, statusError = bad ? "Couldn't load the Yoco settings: " + bad.error.message : null;
-    if (!bad) { try { status = await yoco("status"); } catch (e) { statusError = e.message; } }
+    var brand = state.brand, seq = loadSeq, next;
+    if (state.view !== "settings") return; // left the tab while something was saving
+    if (isShared()) {
+      try {
+        next = { brand: brand, statuses: await Promise.all(YOCO_BRANDS.map(function (b) { return yoco("status", null, b); })) };
+      } catch (e) { next = { brand: brand, error: e.message }; }
+    } else {
+      var results = await Promise.all([
+        fetchYocoCatalogue(brand),
+        db.from("menu_items").select("*").eq("brand", brand).order("sort_order").order("name"),
+        db.from("shop_items").select("*").eq("brand", brand).order("sort_order").order("name")
+      ]);
+      var bad = results.filter(function (r) { return r.error; })[0];
+      next = bad ? { brand: brand, error: "Couldn't load the Yoco items: " + bad.error.message }
+        : { brand: brand, catalogue: results[0].data, menu: results[1].data, shop: results[2].data };
+    }
     if (seq !== loadSeq) return; // moved to another tab or brand while loading
-    yocoState = { brand: brand, status: status, statusError: statusError, catalogue: bad ? [] : results[0].data, menu: bad ? [] : results[1].data, shop: bad ? [] : results[2].data };
+    yocoState = next;
     drawYoco();
   }
 
@@ -1515,11 +1546,26 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   // The price a linked item shows on the site, the same rule as private.yoco_live_price in the database.
   function yocoLivePrice(c) { return c.is_deleted || !c.is_available ? null : c.price; }
 
-  // "Not matched", then the catalogue by category. Deleted items and variants that are off by default, like Medium,
+  // The Yoco items to offer a brand: its own and the shared drinks. An add-on counts when one of those items uses it, or
+  // when nothing does.
+  function offeredTo(brand, catalogue) {
+    var mine = {}, used = {};
+    function fits(c) { var b = yocoBrand(c.category); return !b || b === brand; }
+    catalogue.forEach(function (c) {
+      if (c.kind !== "variant" || c.is_deleted) return;
+      (c.modifier_groups || []).forEach(function (g) {
+        (g.modifiers || []).forEach(function (m) { used[m.id] = true; if (fits(c)) mine[m.id] = true; });
+      });
+    });
+    return catalogue.filter(function (c) { return c.kind === "variant" ? fits(c) : mine[c.yoco_id] || !used[c.yoco_id]; });
+  }
+
+  // "Not matched", then what's offered to this brand by category, with the current link whatever it is. Deleted items and variants that are off by default, like Medium,
   // only appear if they're the current link: those are switched on from the item they belong to.
   function yocoOptions(catalogue, current) {
     var groups = {}, order = [];
-    catalogue.forEach(function (c) {
+    var offered = offeredTo(state.brand, catalogue);
+    catalogue.filter(function (c) { return c.yoco_id === current || offered.indexOf(c) >= 0; }).forEach(function (c) {
       var g = c.category || "Other";
       if (!groups[g]) { groups[g] = []; order.push(g); }
       groups[g].push(c);
@@ -1603,7 +1649,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   // Links only exact, unambiguous name matches. Anything else is left for a person to choose.
   async function autoMatch(button) {
     var byKey = {};
-    yocoState.catalogue.forEach(function (c) {
+    offeredTo(state.brand, yocoState.catalogue).forEach(function (c) {
       if (c.is_deleted) return;
       var key = matchKey(c.name + " " + (c.option_label || ""));
       (byKey[key] = byKey[key] || []).push(c);
@@ -1632,22 +1678,25 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     if (!box) return;
     box.textContent = "";
     var y = yocoState;
-    if (!y || y.brand !== state.brand) {
-      box.appendChild(yocoCard("Yoco connection", [h("p", { text: "Loading…" })]));
+    var ready = y && y.brand === state.brand && !y.error;
+    function wait(title) { return yocoCard(title, [y && y.error ? h("p", { class: "notice", text: y.error }) : h("p", { text: "Loading…" })]); }
+    if (isShared()) {
+      // Payments and emails go through PAY_BRAND's connection, for both.
+      var st = ready ? y.statuses[YOCO_BRANDS.indexOf(PAY_BRAND)] : null, conn = st ? st.connection : null;
+      box.appendChild(ready ? yocoConnection(y.statuses) : wait("Yoco connection"));
+      if (ready) box.appendChild(yocoSync(y.statuses));
+      box.appendChild(xeroCard());
+      if (ready) {
+        box.appendChild(payfastPayments(st, conn));
+        box.appendChild(yocoPayments(st, conn));
+        box.appendChild(yocoEmails(conn));
+      }
+      box.appendChild(kitchenCard());
       return;
     }
-    var st = y.status || {};
-    var conn = st.connection || {};
-    if (y.statusError) box.appendChild(h("p", { class: "notice", text: y.statusError }));
-    box.appendChild(yocoConnection(st, conn));
-    box.appendChild(yocoSync(st, conn));
-    box.appendChild(yocoMatching());
-    box.appendChild(kitchenCard());
+    box.appendChild(ready ? yocoMatching() : wait("Match Items"));
     box.appendChild(uberCard());
-    box.appendChild(xeroCard());
-    box.appendChild(payfastPayments(st, conn));
-    box.appendChild(yocoPayments(st, conn));
-    box.appendChild(yocoEmails(conn));
+    box.appendChild(mrdCard());
   }
 
   // ---------- Products tab: the product list and the Menu check ----------
@@ -1656,6 +1705,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   var pcState = null; // the last check, as the menu-check function returned it
   var pcShowAll = false;
   try { pcShowAll = localStorage.getItem("products-show") === "all"; } catch (e) {}
+  var pcBrand = "all"; // which products to show: "all", a brand's own, or "shared" (the drinks)
   var SYSTEMS = [["xero", "Xero"], ["yoco", "Yoco"], ["uber_eats", "Uber Eats"], ["mr_d", "Mr D"]];
   var DELIVERY = { uber_eats: "Uber Eats", mr_d: "Mr D" };
   var KINDS = { item: "Sold on its own", extra: "Extra (added to something)", combo: "Combo", part: "Combo part (no charge)" };
@@ -1676,6 +1726,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   }
 
   async function loadProducts(seq, refresh) {
+    if (state.view !== "products") return; // left the tab while something was saving
     try {
       var data = await menuCheckCall("check", { refresh: !!refresh });
       if (seq !== loadSeq) return;
@@ -1692,7 +1743,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   function rand(n) { return n === null || n === undefined ? "–" : "R" + Number(n).toFixed(2).replace(/\.00$/, ""); }
   function when(iso) { return iso ? new Date(iso).toLocaleString("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"; }
   function needsWork(row) { return row.issues.some(function (i) { return i.level !== "note"; }); }
-  function forBrand(brand) { return brand === null || brand === undefined || brand === state.brand; }
+  function inFilter(brand) { return pcBrand === "all" || (brand || "shared") === pcBrand; }
 
   function systemState(row, sys) {
     var mine = row.issues.filter(function (i) { return i.system === sys; });
@@ -1712,7 +1763,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     var box = $("panel");
     box.textContent = "";
     var d = pcState;
-    var rows = d.rows.filter(function (r) { return forBrand(r.product.brand); });
+    var rows = d.rows.filter(function (r) { return inFilter(r.product.brand); });
     var attention = rows.filter(needsWork);
 
     var check = h("button", { class: "btn", type: "button", text: "Check again", onclick: function () {
@@ -1722,22 +1773,25 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     } });
     var add = h("button", { class: "btn ghost", type: "button", text: "+ Add product", onclick: function () { openProduct(null, {}); } });
     box.appendChild(h("div", { class: "panel-top" }, [
-      h("p", { class: "yoco-status", text: d.products ? rows.length + " products for " + brandInfo(state.brand).label + " (drinks count for both) · " + attention.length + " need attention" : "The product list is empty." }),
+      h("p", { class: "yoco-status", text: d.products ? plural(d.products, "product") + " · " + d.rows.filter(needsWork).length + " need attention" : "The product list is empty." }),
       h("div", { class: "inline" }, [add, check])
     ]));
 
     // Where each comparison comes from.
     var lines = [];
-    lines.push(d.about.xero ? "Xero: " + d.about.xero.name + ", items read " + when(d.about.xero.at) + "." : "Xero: not connected. Connect it in Tommy Sugo's Settings.");
-    lines.push(d.sources.yoco ? "Yoco: kept up to date by itself (last full sync " + when((d.about.yoco[0] || {}).at) + ")." : "Yoco: nothing synced yet.");
-    var stores = d.about.uber.filter(function (u) { return u.brand === state.brand; }), mrd = d.about.mrd[state.brand];
-    lines.push("Uber Eats: " + (!stores.length ? "no stores yet. Connect it in Settings." : stores.map(function (u) {
+    lines.push(d.about.xero ? "Xero: " + d.about.xero.name + ", items read " + when(d.about.xero.at) + "." : "Xero: not connected. Connect it in Settings.");
+    // Each brand has its own copy of the Yoco items, so go by the older one.
+    var synced = d.about.yoco.map(function (y) { return y.at; });
+    lines.push("Yoco: " + (!d.sources.yoco ? "nothing synced yet. Sync it in Settings." : synced.every(Boolean) ? "last full sync " + when(synced.sort()[0]) + ". Sync it again in Settings." : "only one brand's items are synced. Sync it in Settings."));
+    lines.push("Uber Eats: " + (!d.about.uber.length ? "no stores yet. Connect each brand in its own Settings." : d.about.uber.map(function (u) {
       return u.name + (u.at ? ", " + plural(u.items, "item") + " read " + when(u.at) : ", nothing on its menu yet");
     }).join("; ") + ". Press Check again to read the menus."));
-    lines.push("Mr D: " + (mrd.length ? plural(mrd.length, "item") + " typed in here." : "no menu yet. Mr D can't be read, so its menu is typed in here."));
-    box.appendChild(h("ul", { class: "pc-sources" }, lines.map(function (t) { return h("li", { text: t }); })));
+    box.appendChild(h("ul", { class: "pc-sources" }, lines.map(function (t) { return h("li", { text: t }); }).concat([h("li", {}, ["Mr D: "].concat(
+      YOCO_BRANDS.map(function (b, i) {
+        var n = d.about.mrd[b].length;
+        return h("span", {}, [i ? ", " : "", h("a", { href: "#" + b + "/settings", text: brandInfo(b).label }), n ? " " + plural(n, "item") : " no menu yet"]);
+      }), [". It can't be read, so each brand's menu is typed in, in its Settings."]))])));
     box.appendChild(h("p", { class: "section-note", text: "Every product's SKU is its Xero item code, and Yoco should use the same one. A higher price on Uber Eats or Mr D is fine; a lower one is marked. Nothing here changes Xero, Yoco, Uber Eats or Mr D." }));
-    box.appendChild(h("div", { class: "inline", style: "margin:12px 0" }, [h("button", { class: "btn ghost", type: "button", text: (mrd.length ? "Edit" : "Add") + " the Mr D menu", onclick: openMrD })]));
 
     if (!d.products) {
       var fill = h("button", { class: "btn save", type: "button", text: "Fill from Xero", disabled: !d.sources.xero, onclick: function () {
@@ -1751,19 +1805,23 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       box.appendChild(h("div", { class: "notice pc-empty" }, [
         h("p", { text: d.sources.xero
           ? "Start the list from Xero's items: one product for every item code on a menu (category catch-alls like PZ2000, tips and fees are left out). Where a Yoco variant already has the code as its SKU, its price, size and brand come with it. Nothing changes in Xero or Yoco."
-          : "Connect Xero in Tommy Sugo's Settings first, so the list can start from Xero's item codes." }),
+          : "Connect Xero in Settings first, so the list can start from Xero's item codes." }),
         fill
       ]));
     }
 
     if (d.products) {
+      box.appendChild(h("div", { class: "scope-switch", role: "group", "aria-label": "Whose products" }, [["all", "All"], ["tommy", brandInfo("tommy").label], ["merles", brandInfo("merles").label], ["shared", "Shared"]].map(function (b) {
+        var n = d.rows.filter(function (r) { return b[0] === "all" || (r.product.brand || "shared") === b[0]; }).length;
+        return h("button", { class: "btn", type: "button", "data-focus": "pc:" + b[0], "aria-pressed": String(pcBrand === b[0]), text: b[1] + " (" + n + ")", onclick: function () { pcBrand = b[0]; drawProducts(); refocus("pc:" + b[0]); } });
+      })));
       var show = h("div", { class: "scope-switch", role: "group", "aria-label": "Which products" }, [
         h("button", { class: "btn", type: "button", "aria-pressed": String(!pcShowAll), text: "Needs attention (" + attention.length + ")", onclick: function () { setShow(false); } }),
-        h("button", { class: "btn", type: "button", "aria-pressed": String(pcShowAll), text: "All (" + rows.length + ")", onclick: function () { setShow(true); } })
+        h("button", { class: "btn", type: "button", "aria-pressed": String(pcShowAll), text: "Everything (" + rows.length + ")", onclick: function () { setShow(true); } })
       ]);
       box.appendChild(show);
       var list = pcShowAll ? rows : attention;
-      if (!list.length) box.appendChild(h("p", { class: "empty-row", text: "Everything matches." }));
+      if (!list.length) box.appendChild(h("p", { class: "empty-row", text: rows.length ? "Everything matches." : "No products here yet. Add them from the lists below, or with Add product." }));
       var groups = {};
       list.forEach(function (r) { var c = r.product.category || "No category"; (groups[c] = groups[c] || []).push(r); });
       Object.keys(groups).sort().forEach(function (c) {
@@ -1789,7 +1847,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     return h("li", { class: "row pc-row" }, [
       h("div", { class: "main" }, [
         h("div", { class: "name" }, [h("span", { class: "tag", text: p.sku }), p.name,
-          p.brand ? null : h("span", { class: "tag", text: "Both brands" })]),
+          pcBrand === "all" ? h("span", { class: "tag", text: p.brand ? brandInfo(p.brand).label : "Shared" }) : null]),
         sub ? h("p", { class: "sub", text: sub }) : null,
         r.issues.length ? h("ul", { class: "pc-issues" }, r.issues.map(function (i) {
           return h("li", { class: i.level }, [h("strong", { text: (i.system === "admin" ? "Here" : SYSTEMS.filter(function (s) { return s[0] === i.system; })[0][1]) + ": " }), i.text]);
@@ -1807,12 +1865,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   // What the other systems have that the product list doesn't.
   function notInList() {
     var d = pcState, e = d.extra;
-    var yoco = e.yoco.filter(function (y) {
-      var merles = /^MERLE'?S\b/i.test(y.category || "");
-      return state.brand === "merles" ? merles : !merles;
-    });
+    var yoco = e.yoco.filter(function (y) { return inFilter(yocoBrand(y.category)); });
     var parts = [];
-    if (e.xero.length) {
+    if (e.xero.length && pcBrand === "all") { // Xero doesn't say whose an item is
       parts.push(h("details", {}, [h("summary", { text: "In Xero, not in the list (" + e.xero.length + ")" }),
         h("ul", { class: "pc-extra" }, e.xero.map(function (x) {
           return h("li", {}, [h("span", { class: "tag", text: x.code }), h("span", { text: (x.name || x.description || "Unnamed") + " · " + rand(x.sales_price) + (x.sales_account ? " · account " + x.sales_account : "") }),
@@ -1830,12 +1885,12 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
             h("span", { text: label + " · " + rand(y.price) + (y.category ? " · " + y.category : "") }),
             h("button", { class: "btn ghost", type: "button", text: "Add", onclick: function () {
               openProduct(null, { sku: y.sku || "", name: label.slice(0, 50), family: y.option_label ? y.name : null, option_label: y.option_label,
-                price: y.price, category: y.category, brand: /^MERLE'?S\b/i.test(y.category || "") ? "merles" : state.brand });
+                price: y.price, category: y.category, brand: yocoBrand(y.category) });
             } })]);
         }))]));
     }
     Object.keys(DELIVERY).forEach(function (ch) {
-      var loose = e[ch].filter(function (c) { return c.brand === state.brand; });
+      var loose = e[ch].filter(function (c) { return inFilter(c.brand); });
       if (loose.length) parts.unshift(h("details", { open: true }, [h("summary", { text: "On " + DELIVERY[ch] + ", without a product (" + loose.length + ")" }),
         h("p", { class: "hint", text: "Choose which product each one is. A suggestion is filled in where the names are alike: check it before you press Link." }),
         h("ul", { class: "pc-extra" }, loose.map(linkRow))]));
@@ -1845,8 +1900,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   }
 
   function storeName(c) {
+    if (pcBrand === "all" && c.channel === "mr_d") return " · " + brandInfo(c.brand).label;
     var same = pcState.about.uber.filter(function (u) { return u.brand === c.brand; });
-    return c.channel === "uber_eats" && same.length > 1 ? same.filter(function (u) { return u.id === c.store_id; }).map(function (u) { return " · " + u.name; }).join("") : "";
+    return c.channel === "uber_eats" && (same.length > 1 || pcBrand === "all") ? same.filter(function (u) { return u.id === c.store_id; }).map(function (u) { return " · " + u.name; }).join("") : "";
   }
 
   function linkItem(b, c, sku, done) {
@@ -1859,7 +1915,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   function linkRow(c) {
     var label = function (p) { return p.name + " (" + p.sku + ")" + (p.price ? " · " + rand(p.price) : ""); };
     var choose = h("select", { class: "input", "aria-label": "Product for " + c.name, onchange: function () { go.disabled = !choose.value; } }, [h("option", { value: "", text: "Choose a product" })].concat(
-      pcState.rows.map(function (r) { return r.product; }).filter(function (p) { return forBrand(p.brand); })
+      pcState.rows.map(function (r) { return r.product; }).filter(function (p) { return !p.brand || p.brand === c.brand; })
         .sort(function (a, b) { return a.name.localeCompare(b.name); })
         .map(function (p) { return h("option", { value: p.sku, text: label(p), selected: p.sku === c.suggestion }); })));
     var go = h("button", { class: "btn", type: "button", text: "Link", "aria-label": "Link " + c.name, disabled: !c.suggestion, onclick: function () { linkItem(go, c, choose.value, c.name + " is linked to " + choose.value + "."); } });
@@ -1878,13 +1934,34 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     }))]) : null;
   }
 
-  // Mr D's menu, as text: one item per line.
+  // Settings: the brand's Mr D menu, as text, one item per line. A copy for the Products tab to compare with.
+  var mrdState = null;
+
+  async function loadMrD() {
+    var brand = state.brand, seq = loadSeq, next;
+    try { next = { brand: brand, items: (await menuCheckCall("check", { refresh: false })).about.mrd[brand] }; } catch (e) { next = { brand: brand, error: e.message }; }
+    if (seq !== loadSeq) return;
+    mrdState = next;
+    drawYoco();
+  }
+
+  function mrdCard() {
+    if (!mrdState || mrdState.brand !== state.brand) return yocoCard("Mr D menu", [h("p", { text: "Loading…" })]);
+    if (mrdState.error) return yocoCard("Mr D menu", [h("p", { class: "notice", text: mrdState.error })]);
+    var items = mrdState.items;
+    return yocoCard("Mr D menu", [
+      h("p", { class: "yoco-status", text: items.length ? plural(items.length, "item") + " typed in." : "No menu yet." }),
+      h("p", { class: "hint" }, ["Mr D's menu can't be read, so it's typed in here. ", h("a", { href: "#both/products", text: "Products" }), " compares its prices with the product list. Nothing changes on Mr D."]),
+      h("div", { class: "inline" }, [h("button", { class: "btn", type: "button", text: (items.length ? "Edit" : "Add") + " the Mr D menu", onclick: openMrD })])
+    ]);
+  }
+
   var mrdDlg = null;
   function openMrD() {
     if (mrdDlg) mrdDlg.remove();
     var brand = state.brand;
     var area = h("textarea", { class: "input", id: "mrd-text", rows: "14", spellcheck: "false", placeholder: "Margherita Large R140\nVeggie Large R160" });
-    area.value = pcState.about.mrd[brand].map(function (i) { return i.name + " " + rand(i.price); }).join("\n");
+    area.value = mrdState.items.map(function (i) { return i.name + " " + rand(i.price); }).join("\n");
     var err = h("p", { class: "msg err", role: "alert", hidden: true });
     var save = h("button", { class: "btn save", type: "submit", text: "Save" });
     mrdDlg = h("dialog", { "aria-labelledby": "mrd-title" }, [h("form", { class: "dlg", method: "dialog", novalidate: true, onsubmit: function (e) {
@@ -1894,7 +1971,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       menuCheckCall("save_mr_d", { brand: brand, text: area.value }).then(function (res) {
         mrdDlg.close();
         toast("Mr D menu saved: " + plural(res.items, "item") + ".");
-        loadProducts(loadSeq, false);
+        loadMrD();
       }).catch(function (x) { err.textContent = x.message; err.hidden = false; save.disabled = false; });
     } }, [
       h("header", {}, [h("h2", { id: "mrd-title", text: brandInfo(brand).label + " on Mr D" }), h("button", { class: "btn ghost", type: "button", text: "Close", onclick: function () { mrdDlg.close(); } })]),
@@ -1913,7 +1990,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   var prodDlg = null;
   function openProduct(p, preset) {
     var isNew = !p;
-    var v = p || Object.assign({ sku: "", brand: state.brand, name: "", family: null, option_label: null, kind: "item", category: null, xero_account: null, price: null, description: "", is_active: true }, preset || {});
+    var v = p || Object.assign({ sku: "", brand: pcBrand === "all" ? "?" : pcBrand === "shared" ? null : pcBrand, name: "", family: null, option_label: null, kind: "item", category: null, xero_account: null, price: null, description: "", is_active: true }, preset || {});
     if (prodDlg) prodDlg.remove();
     var f = {};
     function field(id, label, input, hint) {
@@ -1951,7 +2028,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       ]),
       h("p", { class: "hint", text: "Leave both blank when there's only one. In Yoco the sizes are variants of one item." }),
       h("div", { class: "brand-fields" }, [
-        field("brand", "Brand", h("select", { class: "input" }, [["tommy", "Tommy Sugo"], ["merles", "Merle's"], ["", "Both (drinks)"]].map(function (b) {
+        field("brand", "Brand", h("select", { class: "input" }, (v.brand === "?" ? [["?", "Choose…"]] : []).concat([["tommy", "Tommy Sugo"], ["merles", "Merle's"], ["", "Shared (drinks)"]]).map(function (b) {
           return h("option", { value: b[0], text: b[1], selected: (v.brand || "") === b[0] });
         }))),
         field("kind", "Kind", h("select", { class: "input" }, Object.keys(KINDS).map(function (k) { return h("option", { value: k, text: KINDS[k], selected: v.kind === k }); })))
@@ -1985,6 +2062,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       var account = f.account.value.trim();
       if (!SKU_PATTERN.test(sku)) return fail("The SKU should be letters, numbers or dashes, up to 25 characters, like PZ2001.");
       if (!f.name.value.trim()) return fail("Give the product a name.");
+      if (f.brand.value === "?") return fail("Choose whose product it is.");
       if (!fam !== !opt) return fail("Fill in both the item and its size or type, or neither.");
       if (price && !(Number(price) >= 0)) return fail("The price should be a number.");
       if (account && !/^[0-9][0-9 -]{0,9}$/.test(account)) return fail("The Xero sales account is its code, like 200.");
@@ -2014,7 +2092,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 
   // ---------- Settings: Xero ----------
   // The backend reads Spontanik's Xero items for the Menu check, through the business's own Xero app. The app's secret
-  // and the sign-in go to the xero-admin edge function and are never sent back. Set up on Tommy Sugo, for both brands.
+  // and the sign-in go to the xero-admin edge function and are never sent back. One connection for both brands.
   var xeroState = null;
 
   async function xero(action, extra) {
@@ -2051,9 +2129,6 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   }
 
   function xeroCard() {
-    if (state.brand !== "tommy") {
-      return yocoCard("Xero", [h("p", { class: "yoco-status", text: "Xero is connected once for both brands, in Tommy Sugo's Settings." })]);
-    }
     if (!xeroState) {
       loadXero();
       return yocoCard("Xero", [h("p", { text: "Loading…" })]);
@@ -2445,11 +2520,6 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 
   function payfastPayments(st, conn) {
     var intro = h("p", { class: "hint", text: "Website orders are paid through PayFast, so Yoco only handles payments at events. While PayFast is on, Yoco Checkout below isn't used." });
-    if (st.paysThrough) {
-      var via = st.payfast ? "Merle's takes payments through " + st.paysThrough + "'s PayFast (" + (st.payfast.mode === "live" ? "live" : "sandbox") + ")."
-        : "Merle's takes payments through " + st.paysThrough + "'s setup, which has no PayFast details yet.";
-      return yocoCard("PayFast", [h("p", { class: "yoco-status", text: via }), h("p", { class: "hint", text: "Change it in " + st.paysThrough + "'s Settings." })]);
-    }
     var own = !!conn.payfast_merchant_id;
     var id = h("input", { class: "input", id: "pf-id", type: "text", inputmode: "numeric", autocomplete: "off", spellcheck: "false", placeholder: "e.g. 10000100", value: conn.payfast_merchant_id || "" });
     var key = h("input", { class: "input", id: "pf-key", type: "text", autocomplete: "off", spellcheck: "false", value: conn.payfast_merchant_key || "" });
@@ -2530,39 +2600,51 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     ]);
   }
 
-  function yocoConnection(st, conn) {
+  // What each brand's connection says, once if they agree.
+  function perBrand(statuses, say) {
+    var lines = statuses.map(say);
+    return lines.every(function (l) { return l === lines[0]; }) ? lines[0] : lines.map(function (l, i) { return brandInfo(YOCO_BRANDS[i]).label + ": " + l; }).join(" ");
+  }
+
+  function yocoConnection(statuses) {
+    var st = statuses[0], conn = st.connection;
     var input = h("input", { class: "input", id: "yoco-key", type: "password", autocomplete: "new-password", spellcheck: "false", placeholder: "Paste a new API key" });
     var save = h("button", { class: "btn", type: "submit", text: "Save key" });
-    var keyLine = st.keySource === "admin" ? "Saved here, ending ••••" + (conn.api_key_hint || "")
-      : st.keySource === "edge-secret" ? "Using the Supabase edge function secret"
-      : st.keySource === "shared" ? "Using Tommy Sugo's key: Merle's shares its Yoco account"
-      : "No API key yet";
+    var keyLine = perBrand(statuses, function (s) {
+      return s.keySource === "admin" ? "Key saved, ending ••••" + (s.connection.api_key_hint || "") + "."
+        : s.keySource === "edge-secret" ? "Using the Supabase edge function secret."
+        : s.keySource === "shared" ? "Using the other brand's key."
+        : "No API key yet.";
+    });
+    var keyError = statuses.map(function (s) { return s.keyError; }).filter(Boolean)[0];
+    var ownKey = statuses.some(function (s) { return s.keySource === "admin"; });
     var form = h("form", { class: "fld", novalidate: true, onsubmit: function (e) {
       e.preventDefault();
       var value = input.value.trim();
       if (!value) { toast("Paste the API key first.", true); return; }
-      yocoAct(save, "Checking…", async function () { await yoco("save_key", { api_key: value }); }, "API key saved.");
+      yocoAct(save, "Checking…", async function () { await yocoBoth("save_key", { api_key: value }); }, "API key saved.");
     } }, [
       h("label", { for: "yoco-key", text: "Yoco API key" }),
       h("div", { class: "inline" }, [input, save,
-        st.keySource === "admin" ? h("button", { class: "btn ghost", type: "button", text: "Remove saved key", onclick: function () {
+        ownKey ? h("button", { class: "btn ghost", type: "button", text: "Remove saved key", onclick: function () {
           if (!confirm("Remove the saved API key? Live updates from Yoco will stop until a key is added again.")) return;
-          yocoAct(this, "Removing…", async function () { await yoco("remove_key"); }, "API key removed.");
+          yocoAct(this, "Removing…", async function () { await yocoBoth("remove_key"); }, "API key removed.");
         } }) : null]),
-      h("p", { class: "hint", text: "From the Yoco Developer Console, for this brand's Yoco account. It's stored encrypted and can't be read back here. The website only reads from Yoco." })
+      h("p", { class: "hint", text: "From the Yoco Developer Console. Both brands use this one Yoco account. It's stored encrypted and can't be read back here. The website only reads from Yoco." })
     ]);
 
     var locations = st.locations || [];
+    var sameLocation = !!conn.location_id && statuses.every(function (s) { return s.connection.location_id === conn.location_id; });
     var locationField = null;
     if (locations.length > 1) {
       var sel = h("select", { class: "input", id: "yoco-location", onchange: function () {
         var chosen = this.value;
         yocoAct(this, "", async function () {
-          await yoco("set_location", { location_id: chosen });
-          await yoco("sync");
+          await yocoBoth("set_location", { location_id: chosen });
+          await yocoBoth("sync");
         }, "Location saved and prices updated.");
-      } }, [h("option", { value: "", text: "Choose a location…", disabled: true, selected: !conn.location_id })].concat(locations.map(function (l) {
-        return h("option", { value: l.id, text: l.name, selected: l.id === conn.location_id });
+      } }, [h("option", { value: "", text: "Choose a location…", disabled: true, selected: !sameLocation })].concat(locations.map(function (l) {
+        return h("option", { value: l.id, text: l.name, selected: sameLocation && l.id === conn.location_id });
       })));
       locationField = h("div", { class: "fld" }, [h("label", { for: "yoco-location", text: "Location" }), sel,
         h("p", { class: "hint", text: "Which location's prices and availability the website follows." })]);
@@ -2572,39 +2654,41 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 
     return yocoCard("Yoco connection", [
       h("p", { class: "yoco-status", text: keyLine }),
-      st.keyError ? h("p", { class: "msg err", text: st.keyError }) : null,
+      keyError ? h("p", { class: "msg err", text: keyError }) : null,
       form, locationField
-    ], "Yoco settings save straight away. They aren't part of Save settings above.");
+    ]);
   }
 
-  function yocoSync(st, conn) {
-    var hasKey = !!st.keySource && !st.keyError;
-    var needsLocation = (st.locations || []).length > 1 && !conn.location_id;
-    var live = !!conn.webhook_subscription_id;
+  function yocoSync(statuses) {
+    var hasKey = statuses.every(function (s) { return s.keySource && !s.keyError; });
+    var needsLocation = statuses.some(function (s) { return (s.locations || []).length > 1 && !s.connection.location_id; });
+    var on = statuses.filter(function (s) { return s.connection.webhook_subscription_id; }).length;
+    var live = on === statuses.length;
     var syncBtn = h("button", { class: "btn", type: "button", text: "Sync now", disabled: !hasKey || needsLocation, onclick: function () {
-      yocoAct(syncBtn, "Syncing…", async function () { await yoco("sync"); }, "Synced with Yoco.");
+      yocoAct(syncBtn, "Syncing…", async function () { await yocoBoth("sync"); }, "Synced with Yoco.");
     } });
     var liveBtn = h("button", { class: "btn ghost", type: "button", text: live ? "Turn off live updates" : "Turn on live updates", disabled: !hasKey, onclick: function () {
-      yocoAct(liveBtn, "Working…", async function () { await yoco(live ? "disconnect_webhook" : "connect_webhook"); }, live ? "Live updates off." : "Live updates on.");
+      yocoAct(liveBtn, "Working…", async function () { await yocoBoth(live ? "disconnect_webhook" : "connect_webhook"); }, live ? "Live updates off." : "Live updates on.");
     } });
     return yocoCard("Product Sync", [
-      conn.last_sync_at
-        ? h("p", {}, [h("span", { class: "yoco-status", text: conn.last_sync_ok ? "Last sync worked. " : "Last sync failed. " }),
-            yocoWhen(conn.last_sync_at) + ". " + (conn.last_sync_message || "")])
-        : h("p", { text: "Not synced yet." }),
+      h("p", { class: "yoco-status", text: perBrand(statuses, function (s) {
+        var c = s.connection;
+        return !c.last_sync_at ? "Not synced yet." : (c.last_sync_ok ? "Last sync worked, " : "Last sync failed, ") + yocoWhen(c.last_sync_at) + ". " + (c.last_sync_message || "");
+      }) }),
       needsLocation ? h("p", { class: "msg err", text: "Choose a location above before syncing." }) : null,
       h("p", { text: live
-        ? "Live updates are on: changes in Yoco reach the website within moments. Last change received: " + yocoWhen(conn.webhook_last_event_at) + "."
+        ? "Live updates are on: changes in Yoco reach both websites within moments. Last change received: " + perBrand(statuses, function (s) { return yocoWhen(s.connection.webhook_last_event_at) + "."; })
+        : on ? "Live updates are only on for one brand. Turn them on again to cover both."
         : "Live updates are off, so changes in Yoco only arrive when you sync." }),
       h("div", { class: "inline" }, [syncBtn, liveBtn]),
-      h("p", { class: "hint", text: "Stock counts aren't available from Yoco's API, so “Sold out” in the shop is still set by hand." })
+      h("p", { class: "hint", text: "Syncing reads every Yoco item again, for both websites: prices that follow Yoco change to match. Stock counts aren't available from Yoco's API, so “Sold out” in the shop is still set by hand." })
     ]);
   }
 
   function yocoMatching() {
     var y = yocoState;
     if (!y.catalogue.length) {
-      return yocoCard("Match Items", [h("p", { text: "Sync with Yoco first, then match its items to the website's." })]);
+      return yocoCard("Match Items", [h("p", { text: "Sync with Yoco first, in Both brands, Settings. Then match its items to the website's here." })]);
     }
     var slots = matchSlots();
     var used = {};
@@ -2620,9 +2704,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       h("input", { type: "checkbox", checked: yocoOnlyUnmatched, onchange: function () { yocoOnlyUnmatched = this.checked; drawYoco(); } }),
       h("span", { text: "Only show unmatched" })
     ]);
-    var own = YOCO_OWN_CATEGORIES[state.brand];
     var missing = y.catalogue.filter(function (c) {
-      return c.kind === "variant" && !c.is_deleted && !c.off_by_default && !used[c.yoco_id] && (!own || own.test(c.category || ""));
+      return c.kind === "variant" && !c.is_deleted && !c.off_by_default && !used[c.yoco_id] &&
+        yocoBrand(c.category) === state.brand && !/COMBO PARTS$/i.test(c.category || ""); // combo parts never go on the website
     });
 
     var list = h("div", {});
@@ -2648,6 +2732,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     return yocoCard("Match Items", [
       h("p", { class: "yoco-status", text: matched + " of " + counted.length + " website prices follow Yoco." }),
       h("p", { text: "Once matched, the price on the live site always follows Yoco, and the item shows as unavailable if Yoco disables or deletes it. Unmatched items keep the price set here." }),
+      h("p", { class: "hint", text: "Only the Yoco items for " + brandInfo(state.brand).label + " and the shared drinks are listed. An item is Merle's when its Yoco category starts with “Merle's”." }),
       h("div", { class: "inline" }, [matchBtn, filter]),
       missing.length ? h("details", {}, [
         h("summary", { text: plural(missing.length, "Yoco item") + " not on the website" }),
