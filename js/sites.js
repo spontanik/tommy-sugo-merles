@@ -5,15 +5,20 @@
    Links marked data-site="tommy" (or home, merles, admin, events, shop, gallery) are pointed at the right address when the page
    loads. Events, the Gallery and the combined Shop are pages on the main address (spontanik.co.za/events.html). Their
    href stays as the file, so they still work locally. Load this from the page's folder: js/sites.js, or ../js/sites.js
-   from the admin. */
+   from the admin.
+
+   Until launch, vercel.json sends every visitor on those addresses to the coming-soon page. The admin address still serves
+   all the pages, so there (and only there) the links stay on it as files: View site in the admin opens the real pages,
+   and the links between them work. At launch, set CLOSED to false and remove the two redirects in vercel.json. */
 (function () {
   var DOMAIN = "spontanik.co.za";
+  var CLOSED = true;
   var SUBDOMAINS = { home: "", tommy: "tommy.", merles: "merles.", admin: "admin.", events: "", shop: "", gallery: "" };
   var FILES = { home: "index.html", tommy: "tommy-sugo.html", merles: "merles-schnitz.html", admin: "admin/", events: "events.html", shop: "shop.html", gallery: "gallery.html" };
   var LIVE_PATHS = { events: "events.html", shop: "shop.html", gallery: "gallery.html" }; // the rest are each address's home page
 
   var host = location.hostname;
-  var live = host === DOMAIN || host.slice(-DOMAIN.length - 1) === "." + DOMAIN;
+  var live = (host === DOMAIN || host.slice(-DOMAIN.length - 1) === "." + DOMAIN) && !(CLOSED && host === "admin." + DOMAIN);
   var inAdmin = /\/admin\/[^/]*$/.test(location.pathname);
 
   // The site's address, with an optional hash ("#menu"). Unknown sites go to the main page.
