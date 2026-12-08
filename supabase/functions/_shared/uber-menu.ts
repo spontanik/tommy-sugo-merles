@@ -32,9 +32,11 @@ export function uberCents(rand: number | string, markup: number): number {
 // ---------- Our menu ----------
 // The same items customers can order on the website. rows are menu_items, sections the menu sections, skus each Yoco
 // variant's code. A Yoco item sold in more than one kind (pita, bowl) is one Uber item per kind, so each has its own code.
+// An item with its own Uber price goes out at exactly that, every kind of it, whatever the markup. Its choices don't.
 export function ourMenu(rows: Json[], sections: Json[], skus: Map<string, string | null>, markup: number) {
   const categories: OurCategory[] = [];
   const skipped: Skipped[] = [];
+  const ownPrice: { name: string; cents: number }[] = [];
   const order = (a: Json, b: Json) => a.sort_order - b.sort_order;
   for (const s of [...sections].sort((a, b) => String(b.brand).localeCompare(String(a.brand)) || order(a, b))) {
     const items: OurItem[] = [];
@@ -48,9 +50,11 @@ export function ourMenu(rows: Json[], sections: Json[], skus: Map<string, string
       if (why) { skipped.push({ name: row.name, why }); continue; }
       const photo = /^https:\/\//.test(String(row.image_url ?? "")) ? String(row.image_url) : null;
       const base = { description: text(row.description), photo };
+      const own = Number(row.uber_price) > 0 ? uberCents(row.uber_price, 0) : null;
+      if (own !== null) ownPrice.push({ name: text(row.name), cents: own });
       const variants = list(row.yoco_options);
       if (!variants.length) {
-        items.push({ ...base, id: String(row.id), sku: null, name: text(row.name), cents: uberCents(row.price, markup), groups: [] });
+        items.push({ ...base, id: String(row.id), sku: null, name: text(row.name), cents: own ?? uberCents(row.price, markup), groups: [] });
         continue;
       }
       const several = variants.length > 1;
@@ -62,7 +66,7 @@ export function ourMenu(rows: Json[], sections: Json[], skus: Map<string, string
           id: several ? `${row.id}-${sku && codes.indexOf(sku) === n ? sku : n + 1}` : String(row.id),
           sku,
           name: text(row.name) + (several && v.label ? ` (${text(v.label)})` : ""),
-          cents: uberCents(v.price, markup),
+          cents: own ?? uberCents(v.price, markup),
           groups: list(v.groups).filter((g) => list(g.modifiers).length).map((g) => ({
             id: String(g.id),
             name: text(g.name),
@@ -75,7 +79,7 @@ export function ourMenu(rows: Json[], sections: Json[], skus: Map<string, string
     }
     if (items.length) categories.push({ id: `${s.brand}-${s.key}`, title: text(s.title), items });
   }
-  return { categories, skipped };
+  return { categories, skipped, ownPrice };
 }
 
 export const itemsIn = (categories: OurCategory[]) => categories.flatMap((c) => c.items);

@@ -79,6 +79,21 @@ test("prices are ours to the cent, and a markup rounds to a whole rand", () => {
   assert.equal(marg.groups[1].options[0].cents, 3300);
 });
 
+test("an item's own Uber price goes out as typed, without the markup", () => {
+  const priced = rows.map((r) => ["Margherita", "Shawarma"].includes(r.name) ? { ...r, uber_price: r.name === "Margherita" ? "139.90" : 170 } : r);
+  const { categories, ownPrice } = ourMenu(priced, sections, skus, 10);
+  const [marg, veggie] = categories[0].items;
+  assert.equal(marg.cents, 13990);
+  assert.equal(marg.groups[1].options[0].cents, 3300); // its choices still follow the markup
+  assert.equal(veggie.cents, 15400);
+  assert.deepEqual(categories[1].items.map((i) => i.cents), [17000, 17000]); // every kind of it
+  assert.deepEqual(ownPrice, [{ name: "Margherita", cents: 13990 }, { name: "Shawarma", cents: 17000 }]);
+  // Blank is no price of its own, with or without the column. Neither changes what was published before.
+  for (const uber_price of [null, undefined]) assert.deepEqual(ourMenu(rows.map((r) => ({ ...r, uber_price })), sections, skus, 10).categories, ours(10));
+  // An item with no Yoco item behind it.
+  assert.equal(ourMenu([row("Dip", { yoco_options: null, uber_price: 20 })], sections, skus, 50).categories[0].items[0].cents, 2000);
+});
+
 test("an upload holds together: every id it points at is in it, once", () => {
   const menu = uberMenu(ours(), typedIn, HOURS, "Tommy Sugo", NOW);
   // deno-lint-ignore no-explicit-any
