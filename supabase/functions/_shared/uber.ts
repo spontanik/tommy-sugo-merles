@@ -221,15 +221,15 @@ type Store = { store_id: string; name: string; brand: string; linked_at: string 
 // What publishing would do to the store's menu. Only reads.
 async function compare(db: SupabaseClient, store: Store, markup: number) {
   const [read, current] = await Promise.all([readOurMenu(db), fetchMenu(db, store)]);
-  const { categories, skipped } = read(store.brand, markup);
+  const { categories, skipped, ownPrice } = read(store.brand, markup);
   const changes = changesTo(categories, current);
   const hours = hoursOf(current);
-  return { categories, skipped, current, changes, hours, key: await previewKey(categories, changes, hours) };
+  return { categories, skipped, ownPrice, current, changes, hours, key: await previewKey(categories, changes, hours) };
 }
 
 export async function previewMenu(db: SupabaseClient, store: Store, markup: number) {
-  const { categories, skipped, current, changes, hours, key } = await compare(db, store, markup);
-  return { key, changes, skipped, hours, items: itemsIn(categories).length, onUber: theirItems(current).length };
+  const { categories, skipped, ownPrice, current, changes, hours, key } = await compare(db, store, markup);
+  return { key, changes, skipped, ownPrice, hours, items: itemsIn(categories).length, onUber: theirItems(current).length };
 }
 
 // Sends a whole menu, which replaces the one on Uber. That one is kept first. Returns when Uber took it.
