@@ -328,9 +328,10 @@
           field.inputs.push({ input: c.input, modifier: m });
           set.appendChild(c.row);
         });
-        // Long groups show their first two choices and a View more. A preset further down keeps the group open.
+        // Long groups show their first two choices and a View more. A preset further down keeps the group open, and a
+        // group of three shows them all: the button would take the third one's place.
         var extra = field.inputs.slice(SHOWN_CHOICES);
-        if (extra.length && !extra.some(function (i) { return i.input.checked; })) {
+        if (extra.length > 1 && !extra.some(function (i) { return i.input.checked; })) {
           var more = node("button", "opt-more", "View " + extra.length + " more");
           more.type = "button";
           field.expand = function () {

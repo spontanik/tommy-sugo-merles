@@ -30,22 +30,27 @@
     "[data-section][hidden],[data-section-block][hidden]{display:none!important}" +
     // A menu item with a photo, as on a food ordering app: a small square photo on the left, and the words beside it.
     // The photo's border is the one the brand's buttons and shop products have.
-    ".with-photo{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:16px;align-items:start}" +
+    ".with-photo{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:16px;align-items:center}" +
     ".item-thumb{display:block;box-sizing:border-box;width:112px;height:112px;object-fit:cover;border:" + (brand === "tommy" ? "2px solid var(--rule)" : "3px solid var(--ink)") + "}" +
     ".with-photo .row{font-size:20px}" +
     "@media (max-width:400px){.with-photo{grid-template-columns:96px minmax(0,1fr);column-gap:12px}.item-thumb{width:96px;height:96px}}" +
     "@media (max-width:380px){.with-photo{grid-template-columns:80px minmax(0,1fr)}.item-thumb{width:80px;height:80px}}" +
-    // The price and the Add button sit together at the far right: on the name's line, or, beside a photo, on a line
-    // below the words so a long name keeps its room. If they don't fit next to each other, the button drops below.
-    ".add-right.add-right{display:flex;flex-flow:row wrap;justify-content:flex-end;align-items:center;gap:4px 12px}" +
-    ".add-right > .row.row{display:contents}" +
-    ".add-right .row > :first-child,.add-right > .name{flex:1 1 0;min-width:0}" +
-    ".add-right .row > span + span,.add-right > .p{order:1}" +
-    ".add-right > .order-opts{order:2;margin:0}" +
-    ".add-right > .desc{order:3;flex:0 0 100%}" +
-    ".with-photo > .add-right .row > :first-child,.with-photo > .add-right > .name{flex:0 0 100%}" +
-    ".with-photo > .add-right > .desc{order:0}" +
-    "@media (max-width:400px){.add-right.add-right{column-gap:6px}}" +
+    // The price and the + sit together at the far right, centred on the item's line however many lines of words it has.
+    // Where there isn't much room, as on a phone, the price goes above the + and the stepper stands upright.
+    ".add-right.add-right{display:flex;flex-direction:row;align-items:center;gap:12px;container-type:inline-size}" +
+    ".add-words{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:4px}" +
+    ".add-words > .row.row{display:block}" +
+    ".row.add-side{flex:none;align-items:center;gap:12px;font-size:20px;white-space:nowrap}" +
+    ".add-side > .order-opts{margin:0}" +
+    // How many are in the order goes under the +, out of the way, so the + stays centred.
+    ".add-side .order-opt{position:relative}" +
+    ".add-side .order-count{position:absolute;top:100%;right:0;margin-top:2px;font-size:13px;line-height:1.2}" +
+    "@container (max-width:330px){.add-words .row,.row.add-side{font-size:18px}}" +
+    "@container (max-width:280px){.row.add-side{flex-direction:column;gap:4px;min-width:54px}" +
+      ".add-side .stepper{flex-direction:column-reverse}.add-side .stepper output{line-height:1.3}" +
+      ".add-side .order-count{right:50%;transform:translateX(50%)}}" +
+    "@media (max-width:340px){.with-photo{grid-template-columns:56px minmax(0,1fr);column-gap:10px}.item-thumb{width:56px;height:56px}" +
+      ".add-right.add-right{gap:6px}.add-words .row.row{font-size:16px}.add-words .desc{font-size:14px}}" +
     ".product.sold-out .ill{opacity:.45}" +
     ".product .sold{font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:13px}" +
     ".product .stock{margin:0;font-weight:700;font-size:14px}" +
@@ -172,12 +177,30 @@
   function menuItem(it, kind) {
     var words = menuWords(it, kind);
     // Tommy Sugo's items without a photo keep their button below the words, on the left.
-    if (it.image_url || (brand !== "tommy" && words.classList.contains("item"))) words.classList.add("add-right");
+    if (it.image_url || (brand !== "tommy" && words.classList.contains("item"))) words = priceAtRight(words);
     if (!it.image_url) return words;
     var box = el("div", "with-photo");
     box.appendChild(img(it.image_url, "item-thumb", it.name));
     box.appendChild(words);
     return box;
+  }
+
+  // The name and description on the left, and the price and + on the right.
+  function priceAtRight(item) {
+    var price = item.querySelector(".row > span + span, .p");
+    var order = item.querySelector(".order-opts");
+    var side = el("div", "row add-side");
+    side.appendChild(price);
+    if (order) side.appendChild(order);
+    // The price is right beside it, so a button that opens the choices is a plain + too.
+    var choose = side.querySelector("[data-configure]");
+    if (choose) { choose.textContent = "+"; choose.classList.add("plus"); }
+    var left = el("div", "add-words");
+    while (item.firstChild) left.appendChild(item.firstChild);
+    item.appendChild(left);
+    item.appendChild(side);
+    item.classList.add("add-right");
+    return item;
   }
 
   function menuWords(it, kind) {
