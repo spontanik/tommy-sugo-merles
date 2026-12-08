@@ -52,6 +52,7 @@
     ".order-opts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}" +
     ".order-opt{display:flex;align-items:center;gap:8px}" +
     ".pill.order-add{min-height:44px;padding:0 14px;font-size:14px}" +
+    ".pill.order-add.plus{width:44px;padding:0;font-size:22px;line-height:1}" +
     ".order-count{font-weight:700;font-size:14px}" +
     ".order-opt[data-product].has-qty .order-add,.order-opt[data-product]:not(.has-qty) .stepper{display:none}";
   document.head.appendChild(style);
@@ -140,7 +141,8 @@
     var wrap = el("div", "order-opts");
     var opt = el("div", "order-opt");
     var choices = hasChoices(it.yoco_options);
-    var add = el("button", "pill order-add", choices ? "+ Choose " + money(it.price) : "+ Add");
+    var add = el("button", "pill order-add", choices ? "+ Choose " + money(it.price) : "+");
+    if (!choices) add.classList.add("plus");
     add.type = "button";
     if (choices) {
       // js/order.js opens the options from these, and the cart keeps each choice as its own line.
