@@ -48,6 +48,11 @@ is published from `main` of `spontanik/tommy-sugo-merles`: push to `main` and it
 `spontanik.co.za`, `tommy.`, `merles.` and `admin.` (see [docs/domains-and-email.md](docs/domains-and-email.md)), and
 GitHub Pages still serves the old `spontanik.github.io/tommy-sugo-merles` address, which early order emails link to.
 
+**Until launch** the sites are closed: `vercel.json` sends visitors on `tommy.`, `merles.` and every page of
+`spontanik.co.za` to the coming-soon page. The pages are still served at `admin.spontanik.co.za` (for example
+`/merles-schnitz.html`), which is what View site in the admin opens. They aren't behind the admin login, only unlisted. To
+launch, remove the two 307 redirects in `vercel.json` and set `CLOSED` to `false` in `js/sites.js`.
+
 ## The admin (Housemates)
 
 One sign-in for both brands. The switch in the top bar picks a brand, or **Both brands** for what they share.

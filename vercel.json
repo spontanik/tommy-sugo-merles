@@ -91,7 +91,7 @@
       "has": [
         {
           "type": "host",
-          "value": "(.+\\.)?spontanik\\.co\\.za"
+          "value": "^(merles\\.)?spontanik\\.co\\.za$"
         }
       ],
       "status": 308,
@@ -104,7 +104,7 @@
       "has": [
         {
           "type": "host",
-          "value": "(.+\\.)?spontanik\\.co\\.za"
+          "value": "^(tommy\\.)?spontanik\\.co\\.za$"
         }
       ],
       "status": 308,
@@ -140,7 +140,7 @@
       "has": [
         {
           "type": "host",
-          "value": "(tommy|merles|admin)\\.spontanik\\.co\\.za"
+          "value": "^(tommy|merles)\\.spontanik\\.co\\.za$"
         }
       ],
       "status": 308,
