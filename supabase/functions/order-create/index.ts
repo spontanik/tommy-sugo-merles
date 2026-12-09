@@ -8,8 +8,9 @@
 // Tommy Sugo's account. body.brand is the page it came from: "tommy", "merles", or "both" (the combined shop).
 import { adminClient, BRANDS, getSecret } from "../_shared/yoco.ts";
 import { OrderError, priceOrder, type RequestedLine } from "../_shared/order-pricing.ts";
-import { accountOf, checkoutFetch, CORS, getPayfast, orderLink, reply, shopName, siteUrl } from "../_shared/orders.ts";
+import { accountOf, BRAND_NAMES, checkoutFetch, CORS, getPayfast, orderLink, reply, shopName, siteUrl } from "../_shared/orders.ts";
 import { checkoutUrl, PAYFAST_MIN_CENTS, signedCheckoutQuery, splitName } from "../_shared/payfast.ts";
+import { closedMessage } from "../_shared/store-hours.ts";
 
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
 const YOCO_MIN_CENTS = 200; // Yoco doesn't accept less
@@ -57,6 +58,13 @@ Deno.serve(async (req) => {
     const payfast = await getPayfast(db, accountOf(brand));
     const key = payfast ? null : await getSecret(db, accountOf(brand), "checkout_key");
     if (!payfast && !key) return reply({ ok: false, error: "Online payments aren't switched on yet. Please order in person or call us." });
+
+    // Each brand in the order has to be taking orders: within its opening hours and switched on. The page hides the
+    // buttons when it isn't, but a page left open can be out of date.
+    const ordering = await db.rpc("ordering_status");
+    if (ordering.error) throw new Error("Couldn't check the opening hours: " + ordering.error.message);
+    const closed = closedMessage(ordering.data, brands, BRAND_NAMES);
+    if (closed) return reply({ ok: false, closed: true, error: closed });
 
     // Release stock held by orders nobody paid for, so it counts as available for this one.
     const expired = await db.rpc("expire_unpaid_orders", { p_minutes: UNPAID_MINUTES });

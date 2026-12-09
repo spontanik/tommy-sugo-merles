@@ -578,6 +578,9 @@
     var conf = window.SITE_SUPABASE;
     var err = $("shop-err");
     var select = $("shop-collect");
+    // A brand that isn't taking orders now (js/ordering.js). The order stays in the cart for later.
+    var shut = window.Ordering && window.Ordering.closedMessage(orderLines().map(function (l) { return l.brand; }));
+    if (shut) { err.textContent = shut; err.hidden = false; return; }
     submitting(true);
     // A signed-in order sends the (freshly refreshed) session, so it's saved to their account.
     var who = accounts && acct.use === "account" && acct.session ? A.session() : Promise.resolve(null);
@@ -596,7 +599,7 @@
       })
       });
     }).then(function (r) { return r.json(); }).then(function (res) {
-      if (!res.ok) throw new Error(res.error);
+      if (!res.ok) { if (res.closed && window.Ordering) window.Ordering.refresh(); throw new Error(res.error); }
       C.clear(); // the order is saved now: it lives on its own page, not in the cart
       location.href = res.redirectUrl;
     }).catch(function (e) {

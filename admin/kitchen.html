@@ -139,14 +139,20 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 .check input { width: 22px; height: 22px; }
 
 /* Options for one item */
-#opts, #decline, #uber { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
-#opts form, #decline form, #uber form { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+#opts, #decline, #stores { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+#opts form, #decline form, #stores form { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
 #opts fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 #opts legend { font-weight: 800; margin-bottom: 4px; }
-.uber-stores section { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-top: 2px solid var(--line); }
-.uber-stores h4 { margin: 0; font-size: 18px; }
-.uber-says { margin: 0; font-size: 18px; font-weight: 800; color: var(--ready); }
-.uber-says.shut { color: var(--late); }
+/* Stores: online ordering on and off, for each brand's website and Uber Eats store */
+.stores-all { display: flex; flex-wrap: wrap; gap: 8px; }
+.stores-list > section { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-top: 2px solid var(--line); }
+.stores-list h4 { margin: 0; font-size: 20px; }
+.store-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.store-row .what { flex: 1 1 200px; min-width: 0; }
+.store-row .what b { display: block; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.store-says { margin: 0; font-size: 18px; font-weight: 800; color: var(--ready); }
+.store-says.shut { color: var(--late); }
+.store-says.idle { color: var(--muted); }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .toast { position: fixed; inset: auto auto 24px 50%; margin: 0; border: 0; transform: translateX(-50%); background: var(--ink); color: #000; padding: 14px 20px; font-weight: 800; z-index: 30; max-width: calc(100vw - 32px); }
@@ -179,7 +185,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       <div class="bar-actions">
         <button class="btn go" type="button" data-add="uber_eats">+ Uber Eats</button>
         <button class="btn go" type="button" data-add="mr_d">+ Mr D</button>
-        <button class="btn ghost" type="button" id="uber-btn" hidden>Uber Eats stores</button>
+        <button class="btn ghost" type="button" id="stores-btn">Stores</button>
         <button class="btn ghost" type="button" id="sound" aria-pressed="true">Sound on</button>
         <a class="btn ghost" id="to-admin" hidden>Admin</a>
         <button class="btn ghost" type="button" data-sign-out>Sign out</button>
@@ -244,10 +250,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   </form>
 </dialog>
 
-<dialog id="uber" aria-labelledby="uber-title">
+<dialog id="stores" aria-labelledby="stores-title">
   <form method="dialog">
-    <h3 id="uber-title">Uber Eats stores</h3>
-    <div class="uber-stores" id="uber-stores"></div>
+    <h3 id="stores-title">Stores</h3>
+    <p class="hint">Online ordering for each brand. Switched off, a store stays closed until its next opening time, then opens by itself. Opening hours are set in Admin.</p>
+    <div class="stores-all" id="stores-all"></div>
+    <div class="stores-list" id="stores-list"></div>
     <button class="btn ghost" type="submit">Close</button>
   </form>
 </dialog>
@@ -273,9 +281,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   var ACTIVE = ["received", "preparing", "ready"];
   var GONE_MS = 1800000; // how long the screen keeps saying Uber cancelled an order, until someone taps OK
   var UNACCEPTED_MS = 30000; // an Uber Eats order nobody has accepted chimes again this often
-  var UBER_MS = 300000; // how often to ask Uber whether the linked stores are open
-  // The keys are pauseUntil's, in the backend's uber-store.ts.
-  var PAUSES = [["30", "30 minutes"], ["60", "1 hour"], ["120", "2 hours"], ["today", "Rest of today"]];
+  var STORES_MS = 300000; // how often to ask whether the stores are open (Uber, mostly)
   var PREPS = [10, 15, 20, 30, 45, 60];
   // The keys are the kitchen function's DECLINE_REASONS.
   var DECLINE = [["item", "An item is finished"], ["busy", "Too busy"], ["closed", "Kitchen is closed"], ["customer", "Customer asked to cancel"]];
@@ -320,7 +326,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 
   // ---------- Sign-in ----------
   async function route(session) {
-    if (!session) { state.user = null; stopPolling(); clearTimeout(uber.timer); $("uber-btn").hidden = true; if ($("uber").open) $("uber").close(); show("login"); return; }
+    if (!session) { state.user = null; stopPolling(); clearTimeout(stores.timer); if ($("stores").open) $("stores").close(); show("login"); return; }
     if (state.user === session.user.id) return;
     state.user = session.user.id;
     var res = await Promise.all([
@@ -338,7 +344,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     show("app");
     drawSound();
     startPolling();
-    loadUber();
+    loadStores();
   }
 
   db.auth.onAuthStateChange(function (event, session) {
@@ -640,64 +646,118 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     $("decline").showModal();
   }
 
-  // ---------- Uber Eats stores: pausing, opening and preparation time ----------
-  // Only there when a store is linked to this screen. The button says when one is paused.
-  var uber = { stores: [], timer: null };
+  // ---------- Stores: online ordering on and off ----------
+  // Each brand's website, its Uber Eats stores linked to this screen, and Mr D. The button in the bar says when one is
+  // switched off. Mr D can't be switched from here yet.
+  var stores = { website: [], uber: [], timer: null, busy: false };
 
-  async function loadUber() {
-    clearTimeout(uber.timer);
+  async function loadStores() {
+    clearTimeout(stores.timer);
     var user = state.user;
     try {
-      var res = await call("uber_stores");
+      var res = await call("stores");
       if (state.user !== user) return;
-      uber.stores = res.stores;
-      drawUber();
+      stores.website = res.website;
+      stores.uber = res.uber;
+      drawStores();
     } catch (e) { /* The orders matter more: this tries again by itself. */ }
-    if (state.user === user) uber.timer = setTimeout(loadUber, UBER_MS);
+    if (state.user === user) stores.timer = setTimeout(loadStores, STORES_MS);
+  }
+
+  // A time today as 11:00; another day as Thu 11:00.
+  function when(iso) {
+    var d = new Date(iso);
+    return (d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString("en-ZA", { weekday: "short" }) + " ") + hhmm(d);
+  }
+
+  function websiteSays(w) {
+    if (w.open) return ["Open: taking orders" + (w.closesAt ? " until " + when(w.closesAt) : ""), ""];
+    if (w.switchedOff) return ["Switched off " + (w.opensAt ? "until " + when(w.opensAt) : "until it's switched on"), "shut"];
+    return ["Closed: opens " + (w.opensAt ? when(w.opensAt) : "when hours are set"), "idle"];
   }
 
   function uberSays(s) {
-    if (!s.status) return "Uber can't say whether it's open. " + (s.error || "");
-    if (s.status.open) return "Open: taking orders";
-    var until = s.status.until && new Date(s.status.until);
-    return s.status.why + (until ? " until " + (until.toDateString() === new Date().toDateString() ? "" : until.toLocaleDateString("en-ZA", { weekday: "long" }) + " ") + hhmm(until) : "");
+    if (!s.status) return ["Uber can't say whether it's open. " + (s.error || ""), "shut"];
+    if (s.status.open) return ["Open: taking orders", ""];
+    var why = s.status.canOpen ? "Switched off" : s.status.why;
+    return [why + (s.status.until ? " until " + when(s.status.until) : ""), s.status.canOpen ? "shut" : "idle"];
   }
 
-  function drawUber() {
-    var b = $("uber-btn");
-    var paused = uber.stores.filter(function (s) { return s.status && !s.status.open && s.status.canOpen; }).length;
-    b.hidden = !uber.stores.length;
-    b.textContent = paused ? "Uber Eats paused" : "Uber Eats stores";
-    b.className = "btn " + (paused ? "alert" : "ghost");
-    var box = $("uber-stores");
+  // A store that's switched off, rather than closed by its hours.
+  function isOff(kind, s) { return kind === "website" ? s.switchedOff : !!(s.status && !s.status.open && s.status.canOpen); }
+
+  async function switchStores(button, extra, done) {
+    if (stores.busy) return;
+    stores.busy = true;
+    $("stores").querySelectorAll("button[data-switch]").forEach(function (x) { x.disabled = true; });
+    button.textContent = "Working…";
+    try {
+      var res = await call("switch", extra);
+      if (res.problems && res.problems.length) toast("Not everything changed. " + res.problems.join(" "), true);
+      else toast(done);
+    } catch (e) { toast(e.message, true); }
+    stores.busy = false;
+    await loadStores();
+    drawStores();
+  }
+
+  function switchButton(kind, s, extra, name) {
+    var off = isOff(kind, s);
+    var on = kind === "website" ? s.open : !!(s.status && s.status.open);
+    // Off, or closed by its hours: switching off then keeps it closed at the next opening.
+    return h("button", { class: off ? "btn go big" : "btn", type: "button", "data-switch": "", text: off ? "Switch on" : "Switch off",
+      onclick: function () {
+        switchStores(this, Object.assign({ open: off }, extra), name + (off ? " is switched on." : on ? " is switched off until its next opening." : " stays closed at its next opening."));
+      } });
+  }
+
+  function storeRow(label, says, button) {
+    return h("div", { class: "store-row" }, [
+      h("div", { class: "what" }, [h("b", { text: label }), h("p", { class: "store-says " + says[1], text: says[0] })]),
+      button
+    ]);
+  }
+
+  function drawStores() {
+    var off = stores.website.filter(function (w) { return isOff("website", w); }).length + stores.uber.filter(function (s) { return isOff("uber", s); }).length;
+    var b = $("stores-btn");
+    b.textContent = off ? "Stores: " + off + " off" : "Stores";
+    b.className = "btn " + (off ? "alert" : "ghost");
+
+    var all = $("stores-all");
+    all.textContent = "";
+    all.appendChild(h("button", { class: "btn go", type: "button", "data-switch": "", text: "Switch all on", onclick: function () {
+      switchStores(this, { open: true }, "Every store is switched on.");
+    } }));
+    all.appendChild(h("button", { class: "btn alert", type: "button", "data-switch": "", text: "Switch all off", onclick: function () {
+      if (!confirm("Switch off online ordering everywhere: both websites and every Uber Eats store? Each opens again by itself at its next opening time.")) return;
+      switchStores(this, { open: false }, "Every store is switched off until its next opening.");
+    } }));
+
+    var box = $("stores-list");
     box.textContent = "";
-    uber.stores.forEach(function (s) {
-      function button(label, cls, action, extra, done, pressed) {
-        return h("button", { class: cls, type: "button", text: label, "aria-pressed": pressed === undefined ? null : String(pressed), onclick: async function () {
-          box.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
-          try {
-            await call(action, Object.assign({ storeId: s.id }, extra || {}));
-            toast(done);
-          } catch (e) { toast(e.message, true); }
-          await loadUber();
-          drawUber();
-        } });
-      }
-      box.appendChild(h("section", { "aria-label": s.name }, [
-        h("h4", { text: s.name + " · " + (BRANDS[s.brand] || s.brand) }),
-        h("p", { class: "uber-says" + (s.status && s.status.open ? "" : " shut"), text: uberSays(s) }),
-        s.status && s.status.canOpen ? h("div", { class: "row" }, [button("Open now", "btn go big", "uber_open", null, s.name + " is open on Uber Eats.")]) : null,
-        s.status && !s.status.open ? null : h("div", { class: "fld" }, [h("span", { class: "lbl", text: "Pause new orders for" }),
-          h("div", { class: "row" }, PAUSES.map(function (p) { return button(p[1], "btn", "uber_pause", { until: p[0] }, s.name + " is paused on Uber Eats."); }))]),
-        h("div", { class: "fld" }, [h("span", { class: "lbl", text: "Usual preparation time" + (s.prep ? ": " + s.prep + " min" : "") }),
+    stores.website.forEach(function (w) {
+      var brandName = BRANDS[w.brand] || w.brand;
+      var rows = [h("h4", { text: brandName })];
+      rows.push(storeRow("Website", websiteSays(w), switchButton("website", w, { brand: w.brand, channel: "website" }, brandName + "'s website")));
+      stores.uber.filter(function (s) { return s.brand === w.brand; }).forEach(function (s) {
+        rows.push(storeRow("Uber Eats · " + s.name, uberSays(s), switchButton("uber", s, { brand: s.brand, channel: "uber_eats", storeId: s.id }, s.name + " on Uber Eats")));
+        rows.push(h("div", { class: "fld" }, [h("span", { class: "lbl", text: "Usual preparation time on Uber Eats" + (s.prep ? ": " + s.prep + " min" : "") }),
           h("div", { class: "toggle", role: "group", "aria-label": "Preparation time for " + s.name }, PREPS.map(function (m) {
-            return button(m + " min", "", "uber_prep", { minutes: m }, "Uber Eats now allows " + m + " minutes for " + s.name + ".", s.prep === m);
-          }))])
-      ]));
+            return h("button", { type: "button", text: m + " min", "aria-pressed": String(s.prep === m), onclick: async function () {
+              try { await call("uber_prep", { storeId: s.id, minutes: m }); toast("Uber Eats now allows " + m + " minutes for " + s.name + "."); }
+              catch (e) { toast(e.message, true); }
+              await loadStores();
+            } });
+          }))]));
+      });
+      if (!stores.uber.some(function (s) { return s.brand === w.brand; })) rows.push(storeRow("Uber Eats", ["No store linked to this screen", "idle"], null));
+      rows.push(storeRow("Mr D", ["Not connected: switch it on the Mr D tablet", "idle"], null));
+      box.appendChild(h("section", { "aria-label": brandName }, rows));
     });
   }
 
-  $("uber-btn").addEventListener("click", function () { $("uber").showModal(); loadUber(); });
+  $("stores-btn").addEventListener("click", function () { $("stores").showModal(); loadStores(); });
 
   function draw() {
     var board = $("board");
