@@ -18,7 +18,8 @@ const cents = (rand: number | string) => Math.round(Number(rand) * 100);
 
 // What the till should charge for each product, and where Yoco differs.
 export function planPrices(products: Product[], variants: Variant[]): { changes: Change[]; problems: Problem[] } {
-  // Each brand keeps its own copy of the shared Yoco account's items: one row per Yoco variant is enough.
+  // Each brand keeps its own copy of the shared Yoco account's items: one row per Yoco variant is enough, the first
+  // given (the caller puts the latest first).
   const live = new Map<string, Variant>();
   for (const v of variants) if (!v.is_deleted && v.sku && v.item_id && !live.has(v.yoco_id)) live.set(v.yoco_id, v);
   const bySku = new Map<string, Variant[]>();

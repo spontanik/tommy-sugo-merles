@@ -33,7 +33,9 @@ async function all<T>(db: SupabaseClient, table: string, columns: string): Promi
 async function plan(db: SupabaseClient) {
   const [products, variants] = await Promise.all([
     all<Product>(db, "products", "sku, name, kind, price, till_price, is_active"),
+    // Each brand keeps a copy of the shared Yoco items, and the latest one counts.
     db.from("yoco_catalogue").select("yoco_id, item_id, name, option_label, sku, price, is_deleted").eq("kind", "variant")
+      .order("synced_at", { ascending: false })
       .then((r) => { if (r.error) throw new Error("Couldn't read the Yoco items."); return r.data as Variant[]; }),
   ]);
   return planPrices(products, variants);
