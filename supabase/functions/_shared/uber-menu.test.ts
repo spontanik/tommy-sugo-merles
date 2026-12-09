@@ -87,11 +87,20 @@ test("an item's own Uber price goes out as typed, without the markup", () => {
   assert.equal(marg.groups[1].options[0].cents, 3300); // its choices still follow the markup
   assert.equal(veggie.cents, 15400);
   assert.deepEqual(categories[1].items.map((i) => i.cents), [17000, 17000]); // every kind of it
-  assert.deepEqual(ownPrice, [{ name: "Margherita", cents: 13990 }, { name: "Shawarma", cents: 17000 }]);
+  assert.deepEqual(ownPrice, [{ name: "Margherita", cents: 13990, from: "item" }, { name: "Shawarma (Bowl)", cents: 17000, from: "item" }, { name: "Shawarma (Pita)", cents: 17000, from: "item" }]);
   // Blank is no price of its own, with or without the column. Neither changes what was published before.
   for (const uber_price of [null, undefined]) assert.deepEqual(ourMenu(rows.map((r) => ({ ...r, uber_price })), sections, skus, 10).categories, ours(10));
   // An item with no Yoco item behind it.
   assert.equal(ourMenu([row("Dip", { yoco_options: null, uber_price: 20 })], sections, skus, 50).categories[0].items[0].cents, 2000);
+});
+
+test("a product's own Uber price sets just its size, and wins over the item's", () => {
+  const priced = rows.map((r) => r.name === "Shawarma" ? { ...r, uber_price: 170 } : r);
+  const { categories, ownPrice } = ourMenu(priced, sections, skus, 10, new Map([["SH4002", 160], ["PZ2001", 139]]));
+  assert.equal(categories[0].items.find((i) => i.sku === "PZ2001")!.cents, 13900);
+  assert.equal(categories[0].items.find((i) => i.sku === "PZ2003")!.cents, 15400); // the rest follow the markup
+  assert.deepEqual(categories[1].items.map((i) => [i.sku, i.cents]), [["SH4001", 17000], ["SH4002", 16000]]);
+  assert.deepEqual(ownPrice.map((o) => [o.name, o.from]), [["Margherita", "product"], ["Shawarma (Bowl)", "item"], ["Shawarma (Pita)", "product"]]);
 });
 
 test("an upload holds together: every id it points at is in it, once", () => {

@@ -147,3 +147,13 @@ test("Yoco is compared with the till price when a product has its own", () => {
   const [row] = menuCheck([product], [], [yoco], [], { xero: false, yoco: true }).rows;
   assert.ok(row.issues.some((i) => i.system === "yoco" && i.text === "R125 in Yoco, R130 here for the till."));
 });
+
+test("Uber Eats is held to the product's own Uber price, higher or lower", () => {
+  const product = { sku: "PZ2001", brand: "tommy", name: "Margherita", family: null, option_label: null, kind: "item" as const, category: null,
+    xero_account: null, price: 125, uber_price: 150, description: "", is_active: true };
+  const on = (price: number) => [{ channel: "uber_eats", store_id: "s", item_id: "i", sku: "PZ2001", name: "Margherita", price } as unknown as ChannelItem];
+  const issues = (price: number) => menuCheck([product], [], [], on(price), { xero: false, yoco: false }).rows[0].issues.filter((i) => i.system === "uber_eats");
+  assert.equal(issues(150).length, 0);
+  assert.equal(issues(160)[0].text, "R160 on Uber Eats, R150 set here for Uber Eats.");
+  assert.equal(issues(140)[0].level, "differs");
+});

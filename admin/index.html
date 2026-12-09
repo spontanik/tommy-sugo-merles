@@ -1205,7 +1205,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     $("f-uber").value = row && row.uber_price != null ? Number(row.uber_price) : "";
     var kinds = row && row.yoco_options ? row.yoco_options.length : 0;
     $("f-uber-hint").textContent = "Leave blank to send Uber Eats the listed price plus your markup %. A price here is sent as it is, and the % is ignored. "
-      + (kinds > 1 ? "All " + kinds + " kinds of this item get it. " : "") + "It reaches Uber Eats the next time you publish the menu, in Settings.";
+      + (kinds > 1 ? "All " + kinds + " kinds of this item get it. " : "") + "A size with its own Uber Eats price on the Products tab keeps that one instead. It reaches Uber Eats the next time you publish the menu, in Settings.";
     $("f-delete").hidden = !row;
     $("f-err").hidden = true;
     document.querySelectorAll("[data-shop-only]").forEach(function (n) { n.hidden = !isShop; });
@@ -1883,7 +1883,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         return h("div", { class: "pc-sys " + st.cls }, [h("span", { text: s[1] }), h("strong", { text: st.text })]);
       })),
       h("div", { class: "prices" }, [h("div", {}, [h("span", { text: "Price" }), h("strong", { text: rand(p.price) })]),
-        p.till_price != null ? h("div", {}, [h("span", { text: "Till" }), h("strong", { text: rand(p.till_price) })]) : null]),
+        p.till_price != null ? h("div", {}, [h("span", { text: "Till" }), h("strong", { text: rand(p.till_price) })]) : null,
+        p.uber_price != null ? h("div", {}, [h("span", { text: "Uber" }), h("strong", { text: rand(p.uber_price) })]) : null]),
       h("div", { class: "actions" }, [h("button", { class: "btn ghost", type: "button", text: "Edit", "aria-label": "Edit " + p.name, onclick: function () { openProduct(p); } })])
     ]);
   }
@@ -2158,6 +2159,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         h("div", { class: "fld" }, [h("label", { for: "p-till", text: "Till price (Yoco), if different" }), h("div", { class: "money" }, [(f.till = h("input", { class: "input", id: "p-till", type: "number", inputmode: "decimal", min: "0", step: "0.01", value: v.till_price == null ? "" : Number(v.till_price) }))]),
           h("p", { class: "hint", text: "Blank: the same as the price. Yoco gets it from Send prices to Yoco." })])
       ]),
+      h("div", { class: "fld" }, [h("label", { for: "p-uber", text: "Uber Eats price, instead of the markup" }), h("div", { class: "money" }, [(f.uber = h("input", { class: "input", id: "p-uber", type: "number", inputmode: "decimal", min: "0.01", step: "0.01", value: v.uber_price == null ? "" : Number(v.uber_price) }))]),
+        h("p", { class: "hint", text: "Blank: the price plus the store's markup %, set when the menu is published. A price here goes to Uber Eats as it is, for this size only, and wins over an Uber Eats price on the Menu tab. Uber Eats gets it when the menu is next published." })]),
       field("desc", "Description on Xero invoices", h("input", { class: "input", value: v.description || "" })),
       h("label", { class: "check" }, [(f.active = h("input", { type: "checkbox", checked: v.is_active !== false })), h("span", {}, ["In use", h("small", { text: "Untick for something no longer sold. It stays in the list, but isn't checked." })])]),
       linkedItems(isNew ? null : v.sku),
@@ -2179,6 +2182,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       var fam = f.family.value.trim(), opt = f.option.value.trim();
       var price = f.price.value.trim();
       var till = f.till.value.trim();
+      var uberOwn = f.uber.value.trim();
       var account = f.account.value.trim();
       if (!SKU_PATTERN.test(sku)) return fail("The SKU should be letters, numbers or dashes, up to 25 characters, like PZ2001.");
       if (!f.name.value.trim()) return fail("Give the product a name.");
@@ -2186,11 +2190,13 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       if (!fam !== !opt) return fail("Fill in both the item and its size or type, or neither.");
       if (price && !(Number(price) >= 0)) return fail("The price should be a number.");
       if (till && !(Number(till) >= 0)) return fail("The till price should be a number.");
+      if (uberOwn && !(Number(uberOwn) >= 0.01)) return fail("The Uber Eats price should be a number above 0, or blank.");
       if (account && !/^[0-9][0-9 -]{0,9}$/.test(account)) return fail("The Xero sales account is its code, like 200.");
       var data = {
         brand: f.brand.value || null, name: f.name.value.trim(), family: fam || null, option_label: opt || null, kind: f.kind.value,
         category: f.category.value.trim() || null, xero_account: account || null, price: price === "" ? null : Number(price),
         till_price: till === "" || Number(till) === Number(price) ? null : Number(till),
+        uber_price: uberOwn === "" ? null : Number(uberOwn),
         description: f.desc.value.trim(), is_active: f.active.checked
       };
       save.disabled = true;
@@ -2621,7 +2627,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
             x.description ? "description" : "", x.choices ? "choices" : ""].filter(Boolean).join(", ");
         }), true),
         fold("New (" + c.added.length + ")", c.added.map(function (x) { return x.name + " " + fromCents(x.cents); }), c.added.length < 15),
-        fold("With their own Uber Eats price, so without the markup (" + (res.ownPrice || []).length + ")", (res.ownPrice || []).map(function (x) { return x.name + " " + fromCents(x.cents); }), true),
+        fold("With their own Uber Eats price, so without the markup (" + (res.ownPrice || []).length + ")", (res.ownPrice || []).map(function (x) { return x.name + " " + fromCents(x.cents) + (x.from === "product" ? " (Products)" : " (Menu tab)"); }), true),
         fold("Not published (" + res.skipped.length + ")", res.skipped.map(function (x) { return x.name + ": " + x.why.charAt(0).toLowerCase() + x.why.slice(1); })),
         fold("No photo (" + c.noPhoto.length + ")", c.noPhoto),
         fold("No item code, so their sales won't match Yoco and Xero (" + c.noCode.length + ")", c.noCode),
