@@ -553,7 +553,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
       </form>
       <div id="vote-done" role="status" hidden style="width: 100%; border: 3px solid var(--on-fill); padding: 32px; display: flex; flex-direction: column; gap: 8px;">
         <p style="margin: 0; font-size: 24px; font-weight: 800;">Vote counted.</p>
-        <p style="margin: 0; color: var(--shade);">In the live site this would email you the day Merle's reaches your corner.</p>
+        <p style="margin: 0; color: var(--shade);">Thanks. We'll email you the day Merle's reaches your corner.</p>
       </div>
     </div>
   </section>
@@ -734,6 +734,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
 <script src="js/merles-wordmark.js?v=1"></script>
 <script src="js/sites.js"></script>
 <script src="js/supabase-config.js"></script>
+<script src="js/site-form.js"></script>
 <script src="js/ordering.js"></script>
 <script src="js/account.js"></script>
 <script src="js/nav-icons.js"></script>
@@ -806,11 +807,7 @@ window.ORDER_COPY = {
   if (!(moved[start] && leave(start))) show(start);
 
   // Delivery: suburb vote
-  document.getElementById("vote-form").addEventListener("submit", function (e) {
-    e.preventDefault();
-    this.hidden = true;
-    document.getElementById("vote-done").hidden = false;
-  });
+  window.SiteForm.vote("vote-form", "vote-suburb", "vote-email", "vote-done", "Merle's: delivery suburb");
 })();
 </script>
 

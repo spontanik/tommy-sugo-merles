@@ -198,9 +198,15 @@ route in `vercel.json`, which forwards it to `www.mmmunch.com`.
 
 Email is received by the **spontanik.co.za** Google Workspace. `mmmunch.com`, `mmmunch.co.za`, `tommysugofood.co.za`,
 `tommysugopizza.co.za` and `tommysugopizza.com` are **user alias domains** of it, so every user and alias gets the same
-name at each of them: mail to privacy@mmmunch.com goes to privacy@spontanik.co.za. privacy@ and orders@ are alternative
-emails of tomer@spontanik.co.za. Add more there (Admin → Directory → Users → the user → Add alternative emails), or as
-groups; an address that doesn't exist bounces.
+name at each of them: mail to privacy@mmmunch.com goes to privacy@spontanik.co.za. The one account is
+**tommy@spontanik.co.za** (so also tommy@mmmunch.com), and privacy@, orders@, iamnothappy@, hello@, merles@ and tomer@
+(its old name) are its alternative emails. Add more there (Admin → Directory → Users → the user → Add alternative
+emails), or as groups; an address that doesn't exist bounces.
+
+The website's forms (the enquiry on the Events page, and the "vote for your town / suburb" forms on the Events, Tommy
+Sugo and Merle's pages) are sent by `js/site-form.js` to the `site-message` function, which emails them to
+tommy@mmmunch.com through Tommy Sugo's order-email setup (Resend), with the visitor's address as Reply-To. The address is
+`TO` in `supabase/functions/site-message/index.ts`. Deploy it with `--no-verify-jwt`.
 
 Each of those domains has Google's MX record (`smtp.google.com`, or the five `aspmx` ones on mmmunch.com),
 `v=spf1 include:_spf.google.com ~all`, and a DKIM key at `google._domainkey` (Admin → Apps → Google Workspace → Gmail →
