@@ -175,6 +175,10 @@ Supabase → **Authentication → Emails → SMTP Settings** → Enable custom S
 
 Until this is set, only the Supabase project's team members receive account emails.
 
+**Set up on 2026-12-09:** sender `Tommy Sugo & Merle's <hello@mmmunch.com>` (hello@ is an alias of the tommy@ inbox, so
+replies arrive there), through Resend with the key **mmmunch-accounts** (sending access, mmmunch.com only). The email
+wording is still Supabase's default (Authentication → Emails → Templates).
+
 ## The Merle's domains
 
 `merles.co.za`, `merleschnitz.co.za`, `merlesschnitz.co.za`, `merleschnitz.com` and `merlesschnitzel.com` are each added
