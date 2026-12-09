@@ -53,6 +53,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .bar nav a { color: var(--paper); text-decoration: none; font-family: var(--poster); font-size: 15px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; min-height: 44px; display: inline-flex; align-items: center; }
 .bar nav a:hover, .bar nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .bar nav a.cart-link { background: var(--sauce); color: var(--black); padding: 0 16px; text-decoration: none; }
+/* The header matches the events and gallery pages': the same width and the same Enquire button, so nothing moves
+   between them. */
+.bar { line-height: 1.55; }
+.bar .wrap { max-width: 1200px; }
+.bar nav a.btn { justify-content: center; padding: 0 18px; border: 2px solid var(--sauce); background: var(--sauce); color: var(--black); text-decoration: none; }
+.bar nav a.btn:hover { background: var(--paper); border-color: var(--paper); }
 @media (max-width: 640px) { .bar nav .hide-sm { display: none; } }
 /* On a phone the bar takes two rows, kept close together; on a phone on its side it scrolls away with the page,
    so it doesn't cover the little height there is. */
@@ -151,10 +157,13 @@ footer small { color: var(--muted-on-black); }
   <div class="wrap">
     <a class="brandmark" href="index.html" data-site="home">Tommy Sugo <span>×</span> Merle's</a>
     <nav aria-label="Main">
-      <a href="events.html" data-site="events" class="hide-sm">Events</a>
+      <a href="events.html" data-site="events">Events</a>
+      <a href="events.html#circuit" data-site="events" data-site-hash="#circuit" class="hide-sm">On the Circuit</a>
+      <a href="gallery.html" data-site="gallery" class="hide-sm">Gallery</a>
       <a href="shop.html" data-site="shop" aria-current="page">Shop</a>
       <a href="tommy-sugo.html" data-site="tommy" class="hide-sm">Tommy Sugo</a>
       <a href="merles-schnitz.html" data-site="merles" class="hide-sm">Merle's</a>
+      <a class="btn hide-sm" href="events.html#enquire" data-site="events" data-site-hash="#enquire">Enquire</a>
       <a class="cart-link" href="#cart" id="cart-link">Your order</a>
     </nav>
   </div>
