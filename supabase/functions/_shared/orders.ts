@@ -100,6 +100,9 @@ async function linesOf(db: SupabaseClient, orderId: string) {
   return data as { name: string; qty: number; unit_price: number }[];
 }
 
+// Our own inbox (the Google Workspace account tommy@spontanik.co.za): new orders and the website's forms go here.
+export const STAFF_INBOX = "tommy@mmmunch.com";
+
 // Never throws: a failed email shouldn't lose a paid order. The Orders tab shows the problem and can send it again.
 export async function sendOrderEmail(db: SupabaseClient, order: Order) {
   try {
@@ -164,5 +167,49 @@ export async function recordInYoco(db: SupabaseClient, order: Order) {
     await db.from("orders").update({ yoco_order_id: created.id, yoco_order_error: null }).eq("id", order.id);
   } catch (e) {
     await db.from("orders").update({ yoco_order_error: (e as Error).message }).eq("id", order.id);
+  }
+}
+
+// Tells us a website order has been paid. Leaves out the collection code on purpose: staff never see it, so collecting
+// still needs the customer's own code. Replies go to the customer. Never throws: it's only a heads-up, and the kitchen
+// screen and the admin's Orders tab have the order either way.
+export async function sendNewOrderNotice(db: SupabaseClient, order: Order) {
+  try {
+    const shop = shopName(order);
+    const lines = await linesOf(db, order.id);
+    const list = lines.map((l) => `${l.qty} × ${l.name} (${rand(l.qty * l.unit_price)})`);
+    const test = order.payment_mode === "test";
+    const rows: [string, string][] = [
+      ["Customer", order.customer_name],
+      ["Email", order.customer_email],
+      ...(order.customer_phone ? [["Cell", order.customer_phone] as [string, string]] : []),
+      ...(order.collect_from ? [["Collect from", order.collect_from] as [string, string]] : []),
+      ["Paid", `${rand(order.total)}${order.payment_provider ? ` by ${order.payment_provider === "payfast" ? "PayFast" : "Yoco"}` : ""}${test ? " (TEST payment, no money taken)" : ""}`],
+    ];
+    await sendEmail(db, accountOf(order.brand), {
+      to: STAFF_INBOX,
+      reply_to: order.customer_email,
+      subject: `${test ? "[TEST] " : ""}New ${shop} order #${order.number}: ${order.customer_name}, ${rand(order.total)}`,
+      text: [
+        `New ${shop} order #${order.number}${test ? " (test payment)" : ""}`,
+        "",
+        ...rows.map(([k, v]) => `${k}: ${v}`),
+        "",
+        ...list,
+        `Total: ${rand(order.total)}`,
+        "",
+        "It's on the kitchen screen and in the admin's Orders tab: https://admin.mmmunch.com/",
+      ].join("\n"),
+      html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#000;max-width:520px">
+<h1 style="font-size:22px;margin:0 0 16px">${test ? '<span style="color:#b00">[TEST]</span> ' : ""}New ${escapeHtml(shop)} order #${order.number}</h1>
+<table style="border-collapse:collapse;margin:0 0 16px">${rows.map(([k, v]) =>
+        `<tr><td style="padding:2px 16px 2px 0;color:#555;vertical-align:top">${k}</td><td style="padding:2px 0">${escapeHtml(v)}</td></tr>`).join("")}</table>
+<ul style="padding-left:20px;margin:0 0 8px">${list.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>
+<p style="font-weight:700;margin:0 0 24px">Total: ${rand(order.total)}</p>
+<p style="margin:0"><a href="https://admin.mmmunch.com/" style="display:inline-block;background:#000;color:#fff;padding:12px 20px;text-decoration:none;font-weight:700">Open the admin</a></p>
+</div>`,
+    });
+  } catch (e) {
+    console.warn(JSON.stringify({ order: order.id, outcome: "new-order email not sent", reason: (e as Error).message }));
   }
 }
