@@ -61,6 +61,32 @@
     door: [9550, 10150],      // and its door swings open
     end: 10750
   };
+  // Version 2 (?version=2): once Tommy and Merle are up at their counters, the MM out of TOMMY SUGO on Tommy's truck
+  // and the M out of MERLE'S on the Kombi light up red, pop out and fly up to meet in the middle: MMM. They chew twice,
+  // mmm; four dots pop in and MUNCH stamps down beside them, mmm.... munch; then MUNCH slides back, its M swallowed by
+  // the third M, to MMMUNCH, and .com and a red line come in under it: mmmunch.com. (After mmmunch.html.) It holds,
+  // then shrinks away as the letters go back onto the trucks, and the rest plays as in version 1, from the faces
+  // turning to each other on: everything from there is WORD_SHIFT later.
+  var V2 = /[?&]version=2(&|$)/.test(location.search);
+  var WORD_SHIFT = 8000;
+  if (V2) {
+    ["handoff", "events", "shop", "end"].forEach(function (k) { T[k] += WORD_SHIFT; });
+    ["turn", "spin", "fade", "crop", "away", "backT", "backM", "build", "door"].forEach(function (k) {
+      T[k] = [T[k][0] + WORD_SHIFT, T[k][1] + WORD_SHIFT];
+    });
+    T.word = {
+      lit: [4350, 4750],        // the three M's light up red on the trucks and pop
+      fly: [4800, 5700],        // they fly up to the middle, one after another (STAGGER apart): MMM
+      chew: [5900, 6520],       // two chews: mmm
+      toB: [7000, 7700],        // they shrink to make room
+      dots: 7650,               // the four dots pop in, one by one
+      munch: 8350,              // MUNCH stamps in, letter by letter
+      chomp: [9400, 10350],     // MUNCH slides back; its M is swallowed by the third M: MMMUNCH
+      com: [10500, 11000],      // .com
+      rule: [10750, 11400],     // the red line under it
+      away: [12300, 12800]      // the word shrinks away; the letters go back on the trucks
+    };
+  }
   // Each truck in its own units: the road is y 0. Tommy's truck faces right, its back at x 0 and front bumper at 392;
   // with its awning up it's about 240 tall. The Kombi faces left, front bumper at -4, back at 416, and is drawn at KOMBI
   // times Tommy's scale.
@@ -243,6 +269,7 @@
     var rT = box(logoT), rM = box(logoM);
     L.ft = faceBox(faceT, rT, rT.width / 2, rT.height / 2, 2 * SEAL_R * rT.width);
     L.fm = faceBox(faceM, rM, rM.width * (MC[3] + (1 - MC[3] - MC[1]) / 2), rM.height * (MC[0] + (1 - MC[0] - MC[2]) / 2), rM.width * (1 - MC[1] - MC[3]));
+    layoutWord();
   }
 
   // ---- Where the trucks are during the opening ----
@@ -356,6 +383,236 @@
     faceM.style.clipPath = "inset(" + MC.map(function (v) { return (v * (1 - c) * 100).toFixed(2) + "%"; }).join(" ") + ")";
   }
 
+  // ---- Version 2's word: mmm.... munch, mmmunch.com ----
+  // Every letter is a <g> drawn around the centre of its own box, in its own units (an Oswald letter at 100px, or
+  // Merle's M in the wordmark's units): { cx, cy, scale, sx, sy, op, fill } puts that centre at (cx, cy) on the page.
+  var word = null, SAUCE = [236, 28, 36], PAPER = [242, 242, 242], INK = [0, 0, 0];
+  var easeIO3 = function (p) { return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+  var easeIn3 = function (p) { return p * p * p; };
+  var easeBack = function (p) { var c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
+  var hump = function (p) { return Math.sin(Math.PI * clamp(p, 0, 1)); };
+  var mixRGB = function (a, b, p) { return "rgb(" + a.map(function (v, i) { return Math.round(lerp(v, b[i], p)); }).join(",") + ")"; };
+  var mixPos = function (a, b, p) { return { cx: lerp(a.cx, b.cx, p), cy: lerp(a.cy, b.cy, p), scale: lerp(a.scale, b.scale, p) }; };
+  function wItem(node, bx) {
+    var bcx = bx.x + bx.w / 2, bcy = bx.y + bx.h / 2;
+    return { node: node, box: bx, set: function (s) {
+      if (!(s.op > .001)) { node.setAttribute("display", "none"); return; }
+      node.removeAttribute("display");
+      var sx = s.scale * (s.sx == null ? 1 : s.sx), sy = s.scale * (s.sy == null ? 1 : s.sy);
+      node.setAttribute("transform", "translate(" + s.cx.toFixed(2) + " " + s.cy.toFixed(2) + ") scale(" + sx.toFixed(4) + " " + sy.toFixed(4) + ") translate(" + (-bcx).toFixed(2) + " " + (-bcy).toFixed(2) + ")");
+      node.setAttribute("opacity", Math.min(1, s.op).toFixed(3));
+      if (s.fill) node.style.fill = s.fill;
+    } };
+  }
+  // Merle's wordmark cut into its letters' outlines (as in mmmunch.html): subpaths 0-2 are the M.
+  function pathBox(d) {
+    var n = d.match(/-?[\d.]+/g).map(Number), xs_ = [], ys_ = [];
+    for (var i = 0; i + 1 < n.length; i += 2) { xs_.push(n[i]); ys_.push(n[i + 1]); }
+    var x0 = Math.min.apply(null, xs_), y0 = Math.min.apply(null, ys_);
+    return { x: x0, y: y0, w: Math.max.apply(null, xs_) - x0, h: Math.max.apply(null, ys_) - y0 };
+  }
+  function buildWord(wmText) {
+    var OSW = "Oswald, 'Arial Narrow', Impact, sans-serif", g = $("li-word");
+    var wctx = document.createElement("canvas").getContext("2d");
+    wctx.font = "700 100px " + OSW;
+    var adv = function (s) { return wctx.measureText(s).width; };
+    var CAP = wctx.measureText("M").actualBoundingBoxAscent || 72;
+    var oswald = function (str) {
+      var n = el("g", {}, g);
+      el("text", { x: 0, y: 0, "font-family": OSW, "font-weight": 700, "font-size": 100 }, n).textContent = str;
+      return wItem(n, { x: 0, y: -CAP, w: adv(str), h: CAP });
+    };
+    // On the Kombi the wordmark becomes its outlines, so its M can leave. The picture it replaces was 150 x 39 at
+    // (146, -134), the wordmark (551 x 142, from y 382) fitted inside it.
+    var dAll = (wmText.match(/ d="([^"]+)"/) || [])[1];
+    var vanM = null, merM, MER;
+    if (dAll) {
+      var subs = dAll.trim().split(/(?=M )/).filter(function (x) { return x.trim(); });
+      var dM = subs.slice(0, 3).join(" "), dRest = subs.slice(3).join(" ");
+      var img = mBody.querySelector('image[href="images/merles-wordmark.svg"]');
+      var k = Math.min(150 / 551, 39 / 142);
+      var vg = el("g", { transform: "translate(146 " + (-134 + (39 - 142 * k) / 2).toFixed(3) + ") scale(" + k.toFixed(5) + ") translate(0 -382)", fill: "#000" });
+      img.parentNode.insertBefore(vg, img);
+      img.remove();
+      el("path", { d: dRest }, vg);
+      vanM = el("path", { d: dM }, vg);
+      MER = pathBox(dM);
+      var mg = el("g", {}, g);
+      el("path", { d: dM }, mg);
+      merM = wItem(mg, MER);
+    } else {
+      merM = oswald("M"); MER = merM.box;
+    }
+    // TOMMY SUGO on Tommy's truck: its MM go in a tspan of their own, so they can leave and come back.
+    var name = $("li-t-name");
+    name.textContent = "TO";
+    var mm = el("tspan", {}, name); mm.textContent = "MM";
+    name.appendChild(document.createTextNode("Y SUGO"));
+
+    var heroes = [oswald("M"), oswald("M"), merM];
+    var dotsG = el("g", {}, g);
+    var dots = [0, 1, 2, 3].map(function () {
+      var c = el("circle", { cx: 0, cy: 0, r: 1, style: "fill:var(--ink)" }, dotsG);
+      return wItem(c, { x: -1, y: -1, w: 2, h: 2 });
+    });
+    var munch = "MUNCH".split("").map(oswald);
+    munch.forEach(function (it) { it.node.style.fill = "var(--ink)"; });
+    var dotcom = oswald(".com");
+    var rule = el("line", { stroke: "#ec1c24", "stroke-width": 6, "stroke-linecap": "butt" }, g);
+    word = { g: g, adv: adv, CAP: CAP, MER: MER, heroes: heroes, dots: dots, munch: munch, dotcom: dotcom, rule: rule,
+      name: name, mm: mm, vanM: vanM, mBox: MER };
+    layoutWord();
+    render(lastT);
+  }
+  if (V2) {
+    var fontIn = document.fonts && document.fonts.load ? document.fonts.load("700 100px Oswald").catch(function () {}) : Promise.resolve();
+    var wmIn = fetch("images/merles-wordmark.svg").then(function (r) { return r.text(); }).catch(function () { return ""; });
+    Promise.all([fontIn, wmIn]).then(function (a) { buildWord(a[1]); });
+  }
+
+  // The word's rows, centred on the middle line in the room above the trucks (the doors are bare then): MMM big, then
+  // mmm.... munch smaller, then mmmunch.com. A row shrinks to fit the width it has.
+  function layoutWord() {
+    if (!word) return;
+    var W_ = word, CAP = W_.CAP, adv = W_.adv, MER = W_.MER;
+    $("li-w-rl").setAttribute("x", L.c - 20000);
+    $("li-w-rr").setAttribute("x", L.c);
+    var top = L.narrow ? 36 : box(doorT).top + 28, bottom = L.road - 262 * L.s;
+    var cy = (top + bottom) / 2, room = Math.max(60, bottom - top);
+    var maxW = (L.right - L.left) * (L.narrow ? .9 : .8);
+    function row(kinds, F0, rowCY) {
+      var F = F0;
+      var width = function (f) {
+        return kinds.reduce(function (a, k) {
+          return a + (k === "mer" ? MER.w * CAP * f / 100 * 1.1 / MER.h : k === "dots" ? .62 * f : k === ".com" ? adv(".com") * f / 100 * .42 : adv(k) * f / 100);
+        }, 0) + .05 * f * (kinds.length - 1);
+      };
+      if (width(F) > maxW) F *= maxW / width(F);
+      var sc = F / 100, capPx = CAP * sc, gap = .05 * F, baseY = rowCY + capPx / 2;
+      var merS = capPx * 1.1 / MER.h;   // Merle's M a touch taller than Oswald's capitals, centred on them
+      var parts = kinds.map(function (k) {
+        if (k === "mer") return { w: MER.w * merS, scale: merS };
+        if (k === "dots") return { w: .62 * F, scale: 1 };
+        if (k === ".com") return { w: adv(".com") * sc * .42, scale: sc * .42, low: true };
+        return { w: adv(k) * sc, scale: sc };
+      });
+      var total = parts.reduce(function (a, p) { return a + p.w; }, 0) + gap * (parts.length - 1);
+      var x = L.c - total / 2;
+      return parts.map(function (p) {
+        var o = { cx: x + p.w / 2, cy: p.low ? baseY - capPx * .42 / 2 : baseY - capPx / 2, scale: p.scale, left: x, w: p.w, F: F, baseY: baseY };
+        x += p.w + gap;
+        return o;
+      });
+    }
+    var FA = room * .7 / (CAP / 100);
+    W_.A = row(["M", "M", "mer"], FA, cy);
+    W_.B = row(["M", "M", "mer", "dots", "M", "U", "N", "C", "H"], FA * .63, cy);
+    W_.Fin = row(["M", "M", "mer", "U", "N", "C", "H", ".com"], FA * .73, cy - FA * .05);
+    W_.U = W_.A[0].F / 300;            // mmmunch.html's moves were made for letters 300px tall
+    var B = W_.B, FB = B[0].F, dotR = .042 * FB, dotBox = B[3];
+    W_.dotR = dotR;
+    W_.dots.forEach(function (it, i) {
+      it.node.setAttribute("r", dotR.toFixed(2));
+      it.box = { x: -dotR, y: -dotR, w: dotR * 2, h: dotR * 2 };
+      it.home = { cx: dotBox.left + dotR + (dotBox.w - dotR * 2) / 3 * i, cy: B[0].baseY - dotR, scale: 1 };
+    });
+    var Fin = W_.Fin, ruleY = Fin[0].baseY + .28 * Fin[0].F;
+    W_.rule.setAttribute("y1", ruleY.toFixed(2)); W_.rule.setAttribute("y2", ruleY.toFixed(2));
+    W_.ruleL = Fin[0].left; W_.ruleR = Fin[7].left + Fin[7].w;
+    W_.mid = { x: L.c, y: (Fin[0].cy + ruleY) / 2 };
+  }
+
+  // Where each of the three M's sits on its truck right now, in page pixels.
+  function onTruck(i) {
+    var W_ = word, m, pt, sc;
+    if (i < 2) {
+      var tx = W_.name, p = tx.getStartPositionOfChar(2 + i), ctm = tx.getCTM();
+      sc = Math.hypot(ctm.a, ctm.b) * 28 / 100;
+      var w = W_.adv("M") * sc;
+      pt = new DOMPoint(p.x, p.y).matrixTransform(ctm);
+      return { cx: pt.x + w / 2, cy: pt.y - W_.CAP * sc / 2, scale: sc };
+    }
+    if (!W_.vanM) {   // no wordmark outlines: the letter starts from the middle of the Kombi's sign
+      m = mBody.getCTM();
+      pt = new DOMPoint(221, -114).matrixTransform(m);
+      return { cx: pt.x, cy: pt.y, scale: Math.hypot(m.a, m.b) * .2 };
+    }
+    m = W_.vanM.getCTM();
+    var b = W_.mBox;
+    pt = new DOMPoint(b.x + b.w / 2, b.y + b.h / 2).matrixTransform(m);
+    return { cx: pt.x, cy: pt.y, scale: Math.hypot(m.a, m.b) };
+  }
+
+  function renderWord(t) {
+    var layer = $("li-mmm");
+    if (!V2 || !word || !word.A) { layer.setAttribute("display", "none"); return; }
+    var w = T.word, W_ = word, U = W_.U, A = W_.A, B = W_.B, Fin = W_.Fin;
+    var live = t >= w.lit[0] && t < w.away[1];
+    layer.setAttribute("display", live ? "inline" : "none");
+    // The letters on the trucks: gone while they're up in the word, back as it goes.
+    var back = t < w.lit[0] ? 1 : prog(t, w.away[0] + 150, w.away[1]);
+    W_.mm.style.fillOpacity = back.toFixed(3);
+    if (W_.vanM) W_.vanM.setAttribute("opacity", back.toFixed(3));
+    if (!live) return;
+
+    // The whole word shrinks away at the end.
+    var aw = easeIn3(prog(t, w.away[0], w.away[1])), mid = W_.mid, k = 1 - .25 * aw;
+    W_.g.setAttribute("transform", "translate(" + mid.x.toFixed(2) + " " + mid.y.toFixed(2) + ") scale(" + k.toFixed(4) + ") translate(" + (-mid.x).toFixed(2) + " " + (-mid.y).toFixed(2) + ")");
+    W_.g.setAttribute("opacity", (1 - aw).toFixed(3));
+
+    var hi = easeOutCubic(prog(t, w.lit[0], w.lit[1]));
+    var toB = easeIO3(prog(t, w.toB[0], w.toB[1]));
+    var chomp = easeIO3(prog(t, w.chomp[0], w.chomp[1]));
+    var STAGGER = 90, FLY = w.fly[1] - w.fly[0];
+
+    // The three M's: light up and pop on the trucks, fly up in an arc to MMM, land with a squash, chew twice.
+    W_.heroes.forEach(function (it, i) {
+      var st = onTruck(i);
+      var lifted = { cx: st.cx, cy: st.cy - 10 * L.s * hi, scale: st.scale };
+      var fly = easeIO3(prog(t, w.fly[0] + i * STAGGER, w.fly[0] + i * STAGGER + FLY));
+      var p = mixPos(lifted, A[i], fly);
+      p.cy -= 110 * U * hump(fly);
+      p = mixPos(p, B[i], toB);
+      p = mixPos(p, Fin[i], chomp);
+      var land = prog(t, w.fly[1] + i * STAGGER, w.fly[1] + i * STAGGER + 350);
+      var sx = 1 + .14 * hump(land), sy = 1 - .14 * hump(land);
+      [w.chew[0], w.chew[1]].forEach(function (c) {
+        var b = (t - (c + i * 130)) / 300;
+        if (b > 0 && b < 1) p.cy -= 26 * U * Math.sin(Math.PI * b);
+      });
+      var pop = 1 + .35 * hump(prog(t, w.lit[0], w.lit[0] + 550));
+      var gulp = i === 2 ? 1 + .18 * hump(prog(t, w.chomp[1] - 250, w.chomp[1] + 200)) : 1;
+      it.set({ cx: p.cx, cy: p.cy, scale: p.scale * pop * gulp, sx: sx, sy: sy, op: 1, fill: mixRGB(i < 2 ? PAPER : INK, SAUCE, hi) });
+    });
+
+    // The four dots pop in, then MUNCH's M eats them as it slides back.
+    var mPos = mixPos(B[4], Fin[2], chomp), mLeft = mPos.cx - B[4].w / 2, dotR = W_.dotR;
+    W_.dots.forEach(function (it, i) {
+      var p = prog(t, w.dots + i * 130, w.dots + i * 130 + 350);
+      var pb = p > 0 ? easeBack(p) : 0;
+      var eaten = clamp((it.home.cx + dotR - mLeft) / (dotR * 2.5), 0, 1);
+      it.set({ cx: it.home.cx, cy: it.home.cy, scale: pb * (1 - easeIn3(eaten)), op: p > 0 ? 1 : 0 });
+    });
+
+    // MUNCH stamps in big and settles; then slides back, its M onto the third M, where it's swallowed.
+    W_.munch.forEach(function (it, j) {
+      var s = easeOutCubic(prog(t, w.munch + j * 70, w.munch + j * 70 + 350));
+      var p = mixPos(B[4 + j], j === 0 ? Fin[2] : Fin[2 + j], chomp);
+      if (j === 0) p.scale = B[4].scale;
+      var gone = j === 0 ? prog(chomp, .62, .95) : 0;
+      it.set({ cx: p.cx, cy: p.cy, scale: p.scale * lerp(1.7, 1, s), sx: 1 - .55 * gone, op: s * (1 - gone) });
+    });
+
+    // .com, and the red line drawn under the lot.
+    var c = easeOutCubic(prog(t, w.com[0], w.com[1])), pc = Fin[7];
+    W_.dotcom.set({ cx: pc.cx - 30 * U * (1 - c), cy: pc.cy, scale: pc.scale, op: c, fill: "#ec1c24" });
+    var r = easeIO3(prog(t, w.rule[0], w.rule[1]));
+    W_.rule.setAttribute("x1", W_.ruleL.toFixed(2));
+    W_.rule.setAttribute("x2", lerp(W_.ruleL, W_.ruleR, r).toFixed(2));
+    W_.rule.setAttribute("stroke-width", Math.max(3, 6 * U * 1.4).toFixed(2));
+    W_.rule.setAttribute("opacity", r > 0 ? 1 : 0);
+  }
+
   function render(t) {
     var s = L.s, sM = L.sM, x = xs(t), moving = x.p > 0 && x.p < 1 ? 1 : 0, d = t - T.drive[1];
     // Where each truck is: driving in along the bottom of the doors, then fading away and rolling in beside the Events
@@ -388,6 +645,7 @@
     mBody.setAttribute("transform", "rotate(" + (imp - chug).toFixed(3) + " 330 0) translate(0 " + bobM.toFixed(2) + ")");
     drawPuffs(t);
     drawBump(t);
+    renderWord(t);
     drawShop(shopClock == null ? t : shopClock);
 
     // The hatches open; the oven glows; Tommy and Merle pop up from behind their counters.

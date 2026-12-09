@@ -317,7 +317,7 @@ a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
         <path class="t-line" d="M306 -106 L306 -46 M314 -84 L326 -84"/>
         <rect x="378" y="-98" width="8" height="12" fill="#f2f2f2"/>
         <rect x="-5" y="-94" width="6" height="16" fill="#ec1c24"/>
-        <text x="120" y="-70" fill="#f2f2f2" font-family="Oswald, 'Arial Narrow', Impact, sans-serif" font-weight="700" font-size="28" letter-spacing="1.5">TOMMY SUGO</text>
+        <text id="li-t-name" x="120" y="-70" fill="#f2f2f2" font-family="Oswald, 'Arial Narrow', Impact, sans-serif" font-weight="700" font-size="28" letter-spacing="1.5">TOMMY SUGO</text>
         <text x="121" y="-52" fill="#ec1c24" font-family="Oswald, 'Arial Narrow', Impact, sans-serif" font-weight="600" font-size="11.5" letter-spacing="2.6">PIZZA · ON THE CIRCUIT</text>
 
         <!-- Inside, seen once the hatch lifts: the oven's glow, and Tommy, who pops up at the counter -->
@@ -460,6 +460,19 @@ a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 
     <!-- The friendly bump: a little burst and a heart where the bumpers meet -->
     <g id="li-bump"></g>
+
+    <!-- Version 2 (?version=2): mmm.... munch, mmmunch.com. The MM out of TOMMY SUGO and the M out of MERLE'S fly up
+         and meet in the middle. The word is drawn once (#li-word) and shown twice, each copy cut to one half, so its
+         black letters print paper on Tommy's black half and black on Merle's paper half. -->
+    <g id="li-mmm" display="none">
+      <defs>
+        <clipPath id="li-w-left"><rect id="li-w-rl" y="-10000" width="20000" height="30000"/></clipPath>
+        <clipPath id="li-w-right"><rect id="li-w-rr" y="-10000" width="20000" height="30000"/></clipPath>
+        <g id="li-word"></g>
+      </defs>
+      <use href="#li-word" clip-path="url(#li-w-left)" style="--ink:#f2f2f2"/>
+      <use href="#li-word" clip-path="url(#li-w-right)" style="--ink:#000"/>
+    </g>
   </svg>
   <img class="li-face" id="li-face-t" src="tommy-seal.png" alt="">
   <img class="li-face" id="li-face-m" src="merles-logo.svg" alt="">
@@ -467,5 +480,5 @@ a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 
 <script src="js/sites.js"></script>
 <!-- The ?v= number changes whenever the intro does, so browsers fetch the new script instead of an old copy. -->
-<script src="js/landing-intro.js?v=15"></script>
+<script src="js/landing-intro.js?v=16"></script>
 </body></html>
