@@ -11,6 +11,7 @@ Where everything lives (moved to mmmunch.com in December 2026, see "Moving to mm
 | `admin.mmmunch.com` | Housemates, the admin (`admin/index.html`), and the kitchen screen (`/kitchen`) |
 | `spontanik.co.za`, `www.`, `tommy.`, `merles.`, `admin.` | Forward to the same page on mmmunch.com |
 | `merles.co.za`, `merleschnitz.co.za`, `merlesschnitz.co.za`, `merleschnitz.com`, `merlesschnitzel.com` (and `www.` of each) | Forward to the same page on `merles.mmmunch.com` |
+| `tommysugopizza.co.za`, `tommysugopizza.com` (and `www.` of each) | Forward to the same page on `tommy.mmmunch.com` |
 | `tommysugofood.co.za` | Later: Tommy Sugo's emails could come from here. It's still the Shopify store |
 
 The admin moved too. Uber Eats and Xero send the admin back after signing in, to the address set in their developer
@@ -180,6 +181,12 @@ Until this is set, only the Supabase project's team members receive account emai
 in Vercel (with `www.`), and point there from GoDaddy: **A `@`** to the two addresses Vercel shows and **CNAME `www`** to
 its `vercel-dns` name. One route in `vercel.json` forwards them all to the same page on `merles.mmmunch.com`. To add
 another, add it to that route's host pattern and do the same in Vercel and GoDaddy.
+
+## The Tommy Sugo pizza domains
+
+`tommysugopizza.co.za` and `tommysugopizza.com` are registered at domains.co.za. They're set up like the Merle's
+domains (added in Vercel with `www.`, A and CNAME records at domains.co.za), and their own route in `vercel.json`
+forwards them to `tommy.mmmunch.com`.
 
 ## Later: tommysugofood.co.za
 
