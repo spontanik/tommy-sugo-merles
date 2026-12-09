@@ -159,3 +159,18 @@ export function itemFromSize(item: Json, variantId: string) {
     variants: [],
   } as Json;
 }
+
+// A new item like an existing one (brand, category, taxes, choices, photo), with its own name and price (cents), no
+// sizes and no stock count. Yoco picks its SKU.
+export function itemLike(item: Json, name: string, cents: number): Json {
+  const from = itemUpdate(item, new Map());
+  if (!name.trim()) throw new CantSend("Give the new item a name.");
+  if (!Number.isInteger(cents) || cents <= 0) throw new CantSend("Give the new item a price.");
+  return {
+    name: name.trim().slice(0, 255), type: "product", brand_id: from.brand_id, description: from.description,
+    category_id: from.category_id, image_id: from.image_id, default_barcode: null, default_cost_price: null,
+    default_duration: null, default_price: money(cents, item.default_price?.currency ?? "ZAR"), tax_ids: from.tax_ids,
+    location_availability: from.location_availability, modifier_groups: from.modifier_groups, options: [],
+    price_overrides: [], stock_tracking: "none", variants: [],
+  };
+}
