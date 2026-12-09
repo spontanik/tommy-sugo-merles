@@ -20,6 +20,8 @@ export type Product = {
   till_price?: number | null;
   // Its own Uber Eats price, instead of the price plus the store's markup. Null: the markup.
   uber_price?: number | null;
+  // Its own Mr D price, instead of the price plus the brand's Mr D markup. Null: the markup.
+  mrd_price?: number | null;
   description: string;
   is_active: boolean;
   yoco_id?: string | null;
@@ -253,7 +255,12 @@ export function menuCheck(
         issues.push({ system: c.channel, level: "differs", text: `${rands(c.price)} on ${CHANNELS[c.channel]}, ${rands(p.uber_price)} set here for Uber Eats.` });
       }
     }
-    for (const c of [...(p.uber_price != null ? [] : uber_eats), ...mr_d]) {
+    for (const c of p.mrd_price != null ? mr_d : []) {
+      if (c.price && priceDiffers(p.mrd_price, c.price)) {
+        issues.push({ system: c.channel, level: "differs", text: `${rands(c.price)} on ${CHANNELS[c.channel]}, ${rands(p.mrd_price)} set here for Mr D.` });
+      }
+    }
+    for (const c of [...(p.uber_price != null ? [] : uber_eats), ...(p.mrd_price != null ? [] : mr_d)]) {
       if (!c.price || !priceDiffers(p.price, c.price)) continue;
       const less = c.price < p.price!;
       issues.push({ system: c.channel, level: less ? "differs" : "note", text: `${rands(c.price)} on ${CHANNELS[c.channel]}, ${less ? "less than " : ""}${rands(p.price)} here.` });

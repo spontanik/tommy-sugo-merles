@@ -1799,7 +1799,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     var sendXero = d.products && d.about.xero ? h("button", { class: "btn save", type: "button", text: "Send prices to Xero", onclick: function () { openSend("xero"); } }) : null;
     box.appendChild(h("div", { class: "panel-top" }, [
       h("p", { class: "yoco-status", text: d.products ? plural(d.products, "product") + " · " + d.rows.filter(needsWork).length + " need attention" : "The product list is empty." }),
-      h("div", { class: "inline" }, [add, check, send, sendXero])
+      h("div", { class: "inline" }, [add, check, send, sendXero, d.products ? h("button", { class: "btn save", type: "button", text: "Mr D prices", onclick: function () { openMrd(pcBrand === "merles" ? "merles" : "tommy"); } }) : null])
     ]));
 
     // Where each comparison comes from.
@@ -1816,7 +1816,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         var n = d.about.mrd[b].length;
         return h("span", {}, [i ? ", " : "", h("a", { href: "#" + b + "/settings", text: brandInfo(b).label }), n ? " " + plural(n, "item") : " no menu yet"]);
       }), [". It can't be read, so each brand's menu is typed in, in its Settings."]))])));
-    box.appendChild(h("p", { class: "section-note", text: "The prices are set here. The website follows each product's price as soon as it's saved (for items linked to a Yoco size with the same SKU). The Yoco till gets its prices from Send prices to Yoco, and Xero's items from Send prices to Xero. Every product's SKU is its Xero item code, and Yoco should use the same one. A higher price on Uber Eats or Mr D is fine; a lower one is marked. Uber Eats and Mr D aren't changed from here yet." }));
+    box.appendChild(h("p", { class: "section-note", text: "The prices are set here. The website follows each product's price as soon as it's saved (for items linked to a Yoco size with the same SKU). The Yoco till gets its prices from Send prices to Yoco, and Xero's items from Send prices to Xero. Every product's SKU is its Xero item code, and Yoco should use the same one. A higher price on Uber Eats or Mr D is fine; a lower one is marked. Uber Eats gets its prices when its menu is published, and Mr D's are changed by hand from Mr D prices." }));
 
     if (!d.products) {
       var fill = h("button", { class: "btn save", type: "button", text: "Fill from Xero", disabled: !d.sources.xero, onclick: function () {
@@ -1884,7 +1884,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       })),
       h("div", { class: "prices" }, [h("div", {}, [h("span", { text: "Price" }), h("strong", { text: rand(p.price) })]),
         p.till_price != null ? h("div", {}, [h("span", { text: "Till" }), h("strong", { text: rand(p.till_price) })]) : null,
-        p.uber_price != null ? h("div", {}, [h("span", { text: "Uber" }), h("strong", { text: rand(p.uber_price) })]) : null]),
+        p.uber_price != null ? h("div", {}, [h("span", { text: "Uber" }), h("strong", { text: rand(p.uber_price) })]) : null,
+        p.mrd_price != null ? h("div", {}, [h("span", { text: "Mr D" }), h("strong", { text: rand(p.mrd_price) })]) : null]),
       h("div", { class: "actions" }, [h("button", { class: "btn ghost", type: "button", text: "Edit", "aria-label": "Edit " + p.name, onclick: function () { openProduct(p); } })])
     ]);
   }
@@ -2103,6 +2104,91 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     load();
   }
 
+  // Mr D prices: Mr D has no connection, so this lists what each product should cost there against its menu as typed in
+  // (Settings), with a tick for each price changed there by hand, and the whole list to give Mr D or paste back in.
+  var mrdDlg = null;
+  function openMrd(brand) {
+    if (mrdDlg) mrdDlg.remove();
+    var out = h("div", { class: "body" }, [h("p", { text: "Working out Mr D's prices…" })]);
+    var err = h("p", { class: "msg err", role: "alert", hidden: true });
+    var done = h("button", { class: "btn save", type: "submit", text: "Changed on Mr D", disabled: true });
+    var ticks = [];
+    function fail(e) { err.textContent = e.message; err.hidden = false; }
+    function count() {
+      var n = ticks.filter(function (t) { return t.checked; }).length;
+      done.disabled = !n;
+      done.textContent = n ? "Mark " + plural(n, "price") + " as changed on Mr D" : "Changed on Mr D";
+    }
+    function draw(res) {
+      err.hidden = true;
+      out.textContent = "";
+      ticks = [];
+      var markup = h("input", { class: "input", id: "mrd-markup", type: "number", inputmode: "decimal", min: "0", max: "100", step: "0.01", value: Number(res.markup) });
+      var saveMarkup = h("button", { class: "btn ghost", type: "button", text: "Save markup", onclick: function () {
+        saveMarkup.disabled = true;
+        pricesCall("mrd_markup", { brand: brand, markup: markup.value }).then(function (r) { toast("Mr D markup saved."); draw(r); }).catch(function (e) { saveMarkup.disabled = false; fail(e); });
+      } });
+      out.appendChild(h("div", { class: "scope-switch", role: "group", "aria-label": "Whose Mr D menu" }, YOCO_BRANDS.map(function (b) {
+        return h("button", { class: "btn", type: "button", "aria-pressed": String(b === brand), text: brandInfo(b).label, onclick: function () { if (b !== brand) { brand = b; load(); } } });
+      })));
+      out.appendChild(h("div", { class: "fld" }, [h("label", { for: "mrd-markup", text: "Mr D markup %" }), h("div", { class: "inline" }, [markup, saveMarkup]),
+        h("p", { class: "hint", text: "Added to every product's price and rounded to a whole rand, unless the product has its own Mr D price (Edit). 0 keeps the website's prices." })]));
+      var change = res.rows.filter(function (r) { return r.status === "change"; });
+      var missing = res.rows.filter(function (r) { return r.status === "missing"; });
+      var same = res.rows.filter(function (r) { return r.status === "same"; });
+      if (!res.typedIn) {
+        out.appendChild(h("div", { class: "notice" }, [h("p", {}, ["Mr D's menu for " + brandInfo(brand).label + " hasn't been typed in yet, so there's nothing to compare. Give Mr D the list below. Once their menu is up, paste the same list into the Mr D menu box in ",
+          h("a", { href: "#" + brand + "/settings", onclick: function () { mrdDlg.close(); }, text: brandInfo(brand).label + "'s Settings" }), ", and this checks it from then on."])]));
+      } else if (change.length) {
+        out.appendChild(h("p", { class: "hint", text: "Change these on Mr D by hand, then tick each one done here." }));
+        out.appendChild(h("ul", { class: "send-list" }, change.map(function (r) {
+          var box = h("input", { type: "checkbox", value: r.sku, onchange: count });
+          ticks.push(box);
+          return h("li", {}, [h("label", { class: "check" }, [box, h("span", {}, [h("span", { class: "tag", text: r.sku }),
+            " " + r.onMrd.map(function (i) { return i.name; }).join(", ") + ": " + r.onMrd.map(function (i) { return rand(i.price); }).join(", ") + " → " + rand(r.want) + (r.own ? " (its own Mr D price)" : "")])])]);
+        })));
+      } else {
+        out.appendChild(h("p", { text: "Every product on Mr D has its Mr D price." }));
+      }
+      function fold(title, lines) {
+        return lines.length ? h("details", {}, [h("summary", { text: title + " (" + lines.length + ")" }), h("ul", { class: "menu-diff" }, lines.map(function (t) { return h("li", { text: t }); }))]) : null;
+      }
+      if (res.typedIn) out.appendChild(fold("Not on Mr D", missing.map(function (r) { return r.sku + " " + r.name + " " + rand(r.want); })));
+      if (res.typedIn) out.appendChild(fold("Already right", same.map(function (r) { return r.sku + " " + r.name + " " + rand(r.want); })));
+      out.appendChild(fold("On Mr D, not linked to a product", res.loose.map(function (i) { return i.name + " " + rand(i.price); })));
+      var list = h("textarea", { class: "input", rows: "8", readonly: true, "aria-label": "Mr D price list" });
+      list.value = res.list;
+      out.appendChild(h("div", { class: "fld" }, [h("label", { text: "The whole list, as Mr D should have it (" + plural(res.rows.length, "product") + ")" }), list,
+        h("button", { class: "btn ghost", type: "button", text: "Copy the list", onclick: function () {
+          navigator.clipboard.writeText(res.list).then(function () { toast("Copied."); }, function () { list.select(); toast("Select the list and copy it.", true); });
+        } })]));
+      count();
+    }
+    function load() {
+      out.replaceChildren(h("p", { text: "Working out Mr D's prices…" }));
+      pricesCall("mrd_list", { brand: brand }).then(draw).catch(fail);
+    }
+    var form = h("form", { class: "dlg", method: "dialog", novalidate: true, onsubmit: function (e) {
+      e.preventDefault();
+      var skus = ticks.filter(function (t) { return t.checked; }).map(function (t) { return t.value; });
+      if (!skus.length) return;
+      done.disabled = true;
+      pricesCall("mrd_done", { brand: brand, skus: skus }).then(function (res) {
+        toast(plural(skus.length, "price") + " marked as changed on Mr D.");
+        draw(res);
+        loadProducts(loadSeq, false);
+      }).catch(function (e) { fail(e); count(); });
+    } }, [
+      h("header", {}, [h("h2", { text: "Mr D prices" }), h("button", { class: "btn ghost", type: "button", text: "Close", onclick: function () { mrdDlg.close(); } })]),
+      out, err,
+      h("footer", {}, [h("div", { class: "right" }, [done])])
+    ]);
+    mrdDlg = h("dialog", {}, [form]);
+    document.body.appendChild(mrdDlg);
+    mrdDlg.showModal();
+    load();
+  }
+
   function openProduct(p, preset) {
     var isNew = !p;
     var v = p || Object.assign({ sku: "", brand: pcBrand === "all" ? "?" : pcBrand === "shared" ? null : pcBrand, name: "", family: null, option_label: null, kind: "item", category: null, xero_account: null, price: null, description: "", is_active: true }, preset || {});
@@ -2161,6 +2247,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       ]),
       h("div", { class: "fld" }, [h("label", { for: "p-uber", text: "Uber Eats price, instead of the markup" }), h("div", { class: "money" }, [(f.uber = h("input", { class: "input", id: "p-uber", type: "number", inputmode: "decimal", min: "0.01", step: "0.01", value: v.uber_price == null ? "" : Number(v.uber_price) }))]),
         h("p", { class: "hint", text: "Blank: the price plus the store's markup %, set when the menu is published. A price here goes to Uber Eats as it is, for this size only, and wins over an Uber Eats price on the Menu tab. Uber Eats gets it when the menu is next published." })]),
+      h("div", { class: "fld" }, [h("label", { for: "p-mrd", text: "Mr D price, instead of the markup" }), h("div", { class: "money" }, [(f.mrd = h("input", { class: "input", id: "p-mrd", type: "number", inputmode: "decimal", min: "0.01", step: "0.01", value: v.mrd_price == null ? "" : Number(v.mrd_price) }))]),
+        h("p", { class: "hint", text: "Blank: the price plus the brand's Mr D markup %, set in Mr D prices. Mr D has no connection, so Mr D prices lists what to change there by hand." })]),
       field("desc", "Description on Xero invoices", h("input", { class: "input", value: v.description || "" })),
       h("label", { class: "check" }, [(f.active = h("input", { type: "checkbox", checked: v.is_active !== false })), h("span", {}, ["In use", h("small", { text: "Untick for something no longer sold. It stays in the list, but isn't checked." })])]),
       linkedItems(isNew ? null : v.sku),
@@ -2183,6 +2271,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       var price = f.price.value.trim();
       var till = f.till.value.trim();
       var uberOwn = f.uber.value.trim();
+      var mrdOwn = f.mrd.value.trim();
       var account = f.account.value.trim();
       if (!SKU_PATTERN.test(sku)) return fail("The SKU should be letters, numbers or dashes, up to 25 characters, like PZ2001.");
       if (!f.name.value.trim()) return fail("Give the product a name.");
@@ -2191,12 +2280,14 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       if (price && !(Number(price) >= 0)) return fail("The price should be a number.");
       if (till && !(Number(till) >= 0)) return fail("The till price should be a number.");
       if (uberOwn && !(Number(uberOwn) >= 0.01)) return fail("The Uber Eats price should be a number above 0, or blank.");
+      if (mrdOwn && !(Number(mrdOwn) >= 0.01)) return fail("The Mr D price should be a number above 0, or blank.");
       if (account && !/^[0-9][0-9 -]{0,9}$/.test(account)) return fail("The Xero sales account is its code, like 200.");
       var data = {
         brand: f.brand.value || null, name: f.name.value.trim(), family: fam || null, option_label: opt || null, kind: f.kind.value,
         category: f.category.value.trim() || null, xero_account: account || null, price: price === "" ? null : Number(price),
         till_price: till === "" || Number(till) === Number(price) ? null : Number(till),
         uber_price: uberOwn === "" ? null : Number(uberOwn),
+        mrd_price: mrdOwn === "" ? null : Number(mrdOwn),
         description: f.desc.value.trim(), is_active: f.active.checked
       };
       save.disabled = true;
