@@ -300,9 +300,13 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
 .shop-soon > * { margin: 0; }
 [data-shop-closed] { display: none !important; }
 .add-tile[data-add-kind="shop"] { display: none !important; }
+
+/* Mr D isn't on yet: its buttons are labels, not links. */
+.btn-soon { opacity: .6; cursor: default; pointer-events: none; }
+.pill:disabled { opacity: .55; cursor: default; }
 </style>
 
-<div class="band strip"><div class="wrap"><span>ORDER ON UBER EATS &amp; MR D · OR COLLECT FROM THE KITCHEN</span></div></div>
+<div class="band strip"><div class="wrap"><span>ORDER ON UBER EATS · OR COLLECT FROM THE KITCHEN · MR D COMING SOON</span></div></div>
 
 <header class="site">
   <div class="wrap">
@@ -346,7 +350,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
         <div class="bar" aria-hidden="true"></div>
         <div class="btns" style="justify-content: center;">
           <a class="btn" href="https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" target="_blank" rel="noopener">Order on Uber Eats</a>
-          <a class="btn" href="https://www.mrd.com" target="_blank" rel="noopener">Order on Mr D</a>
+          <span class="btn btn-soon" aria-disabled="true">Mr D · Coming soon</span>
         </div>
         <a href="#menu" style="font-weight: 700; padding: 12px 0;">See the full menu</a>
         <!-- The opening chat: played by js/merles-chat.js, then hidden. -->
@@ -401,7 +405,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
     <div class="wrap center" style="gap: 16px;">
       <p class="tag">THE MENU</p>
       <h1 class="display">Holy schnitz, that's a menu.</h1>
-      <p class="lede">Everything here is on Uber Eats and Mr D.</p>
+      <p class="lede">Everything here is on Uber Eats, and soon on Mr D.</p>
       <p class="muted" data-order-note hidden style="margin: 0;">Or order right here and collect it yourself: tap + on anything you like.</p>
     </div>
   </section>
@@ -479,7 +483,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
       </div>
       <div class="btns">
         <a class="btn btn-rev" href="https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" target="_blank" rel="noopener">Order on Uber Eats</a>
-        <a class="btn btn-rev" href="https://www.mrd.com" target="_blank" rel="noopener">Order on Mr D</a>
+        <span class="btn btn-rev btn-soon" aria-disabled="true">Mr D · Coming soon</span>
       </div>
     </div>
   </section>
@@ -493,7 +497,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
         <p class="tag">DELIVERY AREAS</p>
         <h1 class="poster-xl" style="font-size: clamp(52px, 8vw, 96px);">Schnitz around the corner.</h1>
         <div class="bar" aria-hidden="true"></div>
-        <p class="lede" style="max-width: 520px;">Merle's delivers through Uber Eats and Mr D. If Merle's shows up in your app, you're in range.</p>
+        <p class="lede" style="max-width: 520px;">Merle's delivers through Uber Eats, with Mr D coming soon. If Merle's shows up in your app, you're in range.</p>
         <a class="btn" href="#menu" data-order-note hidden>Order here for collection</a>
       </div>
       <div class="ph" role="img" aria-label="Map placeholder: Merle's delivery zones" style="min-height: 420px; border: 8px solid var(--ink);">DELIVERY ZONE MAP</div>
@@ -508,10 +512,10 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
         <a class="btn" href="https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" target="_blank" rel="noopener" style="margin-top: 8px;">Order on Uber Eats</a>
       </article>
       <article class="box band" style="padding: 48px 40px; gap: 20px; align-items: flex-start;">
-        <p class="tag">ON THE APP</p>
+        <p class="tag">COMING SOON</p>
         <h2 style="margin: 0; font-size: 48px; line-height: 1.05; font-weight: 800;">Mr D</h2>
-        <p style="color: var(--shade);">Search "Merle's Schnitz". Same menu, delivered by Mr D.</p>
-        <a class="btn btn-rev" href="https://www.mrd.com" target="_blank" rel="noopener" style="margin-top: 8px;">Order on Mr D</a>
+        <p style="color: var(--shade);">Merle's is coming to Mr D soon. Same menu, delivered by Mr D.</p>
+        <span class="btn btn-rev btn-soon" aria-disabled="true" style="margin-top: 8px;">Mr D · Coming soon</span>
       </article>
     </div>
   </section>
@@ -529,7 +533,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
           <div class="item"><span class="lbl">KITCHEN HOURS</span><p class="desc" data-hours="merles">[Mon–Sun, 11:00–21:00]</p></div>
           <div class="btns" style="margin-top: auto; padding-top: 8px;">
             <a class="btn" href="https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" target="_blank" rel="noopener">Uber Eats</a>
-            <a class="btn btn-ghost" href="https://www.mrd.com" target="_blank" rel="noopener">Mr D</a>
+            <span class="btn btn-ghost btn-soon" aria-disabled="true">Mr D · Coming soon</span>
           </div>
         </article>
         <article class="shade-block stack" style="padding: 40px 32px; gap: 16px; justify-content: center;">
@@ -547,7 +551,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
           <h2 class="section-head">HOW TO FIND US</h2>
           <div class="btns" role="group" aria-label="Choose your app">
             <button type="button" class="pill" data-app="uber" aria-pressed="true">UBER EATS</button>
-            <button type="button" class="pill" data-app="mrd" aria-pressed="false">MR D</button>
+            <button type="button" class="pill" data-app="mrd" aria-pressed="false" disabled>MR D · COMING SOON</button>
           </div>
           <ol id="app-steps" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px;"></ol>
           <a id="app-cta" class="btn" href="https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" target="_blank" rel="noopener" style="align-self: flex-start;">Open Uber Eats</a>
@@ -743,7 +747,6 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
     <nav class="foot-icons" aria-label="Follow Merle's Schnitz">
       <!-- Handles and the WhatsApp number to confirm: these go to the platforms' home pages until then. -->
       <a class="foot-icon" href="https://www.instagram.com/merlesschnitz/" target="_blank" rel="noopener" aria-label="Merle's Schnitz on Instagram" title="Instagram"><svg class="foot-svg" viewBox="-1 -1 50 50" width="40" height="40" aria-hidden="true" focusable="false"><path class="pic-ink" transform="translate(2.5 2.5)" d="M15 6h18a9 9 0 0 1 9 9v18a9 9 0 0 1 -9 9h-18a9 9 0 0 1 -9 -9v-18a9 9 0 0 1 9 -9ZM16.5 24a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0Z"/><path class="pic-shade" d="M15 6h18a9 9 0 0 1 9 9v18a9 9 0 0 1 -9 9h-18a9 9 0 0 1 -9 -9v-18a9 9 0 0 1 9 -9Z"/><path class="pic-shade" d="M16.5 24a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0Z"/><path class="pic-ink" d="M21 24a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM32.2 13.5a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0Z"/></svg></a>
-      <a class="foot-icon" href="https://www.facebook.com/" target="_blank" rel="noopener" aria-label="Merle's Schnitz on Facebook" title="Facebook"><svg class="foot-svg" viewBox="-1 -1 50 50" width="40" height="40" aria-hidden="true" focusable="false"><path class="pic-ink" transform="translate(2.5 2.5)" d="M15 6h18a9 9 0 0 1 9 9v18a9 9 0 0 1 -9 9h-18a9 9 0 0 1 -9 -9v-18a9 9 0 0 1 9 -9Z"/><path class="pic-shade" d="M15 6h18a9 9 0 0 1 9 9v18a9 9 0 0 1 -9 9h-18a9 9 0 0 1 -9 -9v-18a9 9 0 0 1 9 -9Z"/><path class="pic-ink" d="M23 42L23 27L19 27L19 22L23 22L23 18.5C23 13.5 26 11 30.5 11L34 11L34 16L31.5 16C29.5 16 28.5 17 28.5 19L28.5 22L34 22L33.2 27L28.5 27L28.5 42Z"/></svg></a>
       <a class="foot-icon" href="https://wa.me/27788090118" target="_blank" rel="noopener" aria-label="Message Merle's Schnitz on WhatsApp" title="WhatsApp"><svg class="foot-svg" viewBox="-1 -1 50 50" width="40" height="40" aria-hidden="true" focusable="false"><path class="pic-ink" transform="translate(2.5 2.5)" d="M11 31L6.5 42.5L18.5 37ZM7 22.5a17.5 17.5 0 1 0 35 0a17.5 17.5 0 1 0 -35 0Z"/><path class="pic-shade" d="M11 31L6.5 42.5L18.5 37Z"/><path class="pic-shade" d="M7 22.5a17.5 17.5 0 1 0 35 0a17.5 17.5 0 1 0 -35 0Z"/><path class="pic-ink" d="M15.5 14.5C17.5 13 20 13.5 20.8 15.8L22 19.5C22.4 21 21.7 22.3 20.5 23C22.2 26.6 24.7 29 28.2 30.6C28.9 29.4 30.2 28.7 31.7 29.1L35.4 30.3C37.6 31 38.1 33.6 36.7 35.5L35.6 36.8C34.3 38.4 32 38.9 29.8 38.2C22 35.6 16.6 30.1 14 22.4C13.3 20.2 13.6 16.2 15.5 14.5Z"/></svg></a>
     </nav>
     <small class="foot-base">© 2026 Merle's Schnitz · <a href="tel:+27788090118" style="color: inherit;">+27 78 809 0118</a></small>
@@ -763,7 +766,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
 <script>
 window.ORDER_COPY = {
   liveCheckout: true,
-  errDeliveryLive: "Delivery can't be ordered online yet. Choose Collect, or order delivery on Uber Eats or Mr D.",
+  errDeliveryLive: "Delivery can't be ordered online yet. Choose Collect, or order delivery on Uber Eats.",
   errUnpriced: "Some of your items don't have a price yet. Please remove them to check out.",
   noteFood: "Menu items are collection only, from the kitchen in Woodstock (pickup at 6-3 Armadale Street). Ready in about 20 minutes.",
   noteMixed: "Menu items are collection only, so your shop items come with them, from the kitchen in Woodstock (pickup at 6-3 Armadale Street). Ready in about 20 minutes. Want the shop items delivered? Place them as a separate order.",
@@ -826,8 +829,8 @@ window.ORDER_COPY = {
 
   // Delivery: app toggle
   var apps = {
-    uber: { name: "Uber Eats", url: "https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" },
-    mrd: { name: "Mr D", url: "https://www.mrd.com" }
+    uber: { name: "Uber Eats", url: "https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" }
+    // Mr D: coming soon, so its button is switched off and it has no link.
   };
   function setApp(id) {
     var app = apps[id];
