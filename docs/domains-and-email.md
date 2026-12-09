@@ -12,7 +12,7 @@ Where everything lives (moved to mmmunch.com in December 2026, see "Moving to mm
 | `spontanik.co.za`, `www.`, `tommy.`, `merles.`, `admin.` | Forward to the same page on mmmunch.com |
 | `merles.co.za`, `merleschnitz.co.za`, `merlesschnitz.co.za`, `merleschnitz.com`, `merlesschnitzel.com` (and `www.` of each) | Forward to the same page on `merles.mmmunch.com` |
 | `tommysugopizza.co.za`, `tommysugopizza.com` (and `www.` of each) | Forward to the same page on `tommy.mmmunch.com` |
-| `tommysugofood.co.za` | Later: Tommy Sugo's emails could come from here. It's still the Shopify store |
+| `tommysugofood.co.za` (and `www.`) | Forwards to the same page on `www.mmmunch.com` (it was the Shopify store until December 2026) |
 
 The admin moved too. Uber Eats and Xero send the admin back after signing in, to the address set in their developer
 dashboards (`UBER_REDIRECT` in `_shared/uber.ts`, `XERO_REDIRECT` in `_shared/xero.ts`), and Supabase's invite and
@@ -32,7 +32,7 @@ rewrite can't make `/` show `tommy-sugo.html` while `index.html` exists. Routes 
 Who holds what:
 
 - `mmmunch.com`, `spontanik.co.za` and the five Merle's domains: GoDaddy.
-- `tommysugofood.co.za`: domains.co.za.
+- `tommysugofood.co.za`, `tommysugopizza.co.za` and `tommysugopizza.com`: domains.co.za.
 
 ## Moving to mmmunch.com
 
@@ -188,17 +188,31 @@ another, add it to that route's host pattern and do the same in Vercel and GoDad
 domains (added in Vercel with `www.`, A and CNAME records at domains.co.za), and their own route in `vercel.json`
 forwards them to `tommy.mmmunch.com`.
 
-## Later: tommysugofood.co.za
+## tommysugofood.co.za
 
-It still points at Shopify. When the store moves, do the same as the Merle's domains at domains.co.za, and add a route
-to `vercel.json` (copy the Merle's one and change the names).
+It pointed at Shopify until December 2026 (the store is still at its `.myshopify.com` address). Now it's set up like
+the pizza domains (added in Vercel with `www.`, A and CNAME records at domains.co.za), and it shares the spontanik.co.za
+route in `vercel.json`, which forwards it to `www.mmmunch.com`.
 
-## Receiving email at mmmunch.com
+## Receiving email (Google Workspace)
 
-Mail to any mmmunch.com address (privacy@, replies to orders@) goes to Resend: the domain's MX record in GoDaddy
-points at `receive-euw1.forge.rmta.net`. privacy@mmmunch.com is also a Resend Inbox, where the mail can be read and
-answered.
+Email is received by the **spontanik.co.za** Google Workspace. `mmmunch.com`, `mmmunch.co.za`, `tommysugofood.co.za`,
+`tommysugopizza.co.za` and `tommysugopizza.com` are **user alias domains** of it, so every user and alias gets the same
+name at each of them: mail to privacy@mmmunch.com goes to privacy@spontanik.co.za. The one account is
+**tommy@spontanik.co.za** (so also tommy@mmmunch.com), and privacy@, orders@, iamnothappy@, hello@, merles@ and tomer@
+(its old name) are its alternative emails. Add more there (Admin → Directory → Users → the user → Add alternative
+emails), or as groups; an address that doesn't exist bounces.
 
-Resend calls the `mail-forward` function with an `email.received` webhook, and it forwards each email to the
-address in the `FORWARD_TO` secret. It reads the received mail with the `RESEND_INBOUND_KEY` secret, a
-full-access Resend key: the order-email key can only send. Deploy it with `--no-verify-jwt`.
+The website's forms (the enquiry on the Events page, and the "vote for your town / suburb" forms on the Events, Tommy
+Sugo and Merle's pages) are sent by `js/site-form.js` to the `site-message` function, which emails them to
+tommy@mmmunch.com through Tommy Sugo's order-email setup (Resend), with the visitor's address as Reply-To. The address is
+`TO` in `supabase/functions/site-message/index.ts`. Deploy it with `--no-verify-jwt`.
+
+Each of those domains has Google's MX record (`smtp.google.com`, or the five `aspmx` ones on mmmunch.com),
+`v=spf1 include:_spf.google.com ~all`, and a DKIM key at `google._domainkey` (Admin → Apps → Google Workspace → Gmail →
+Authenticate email shows it, and must say "Authenticating email with DKIM"). The Resend records (`send.`, `rsend.`,
+`resend._domainkey`) are separate names, so order emails are unaffected.
+
+Until December 2026 mmmunch.com's mail went to Resend instead (MX `receive-euw1.forge.rmta.net`), and the
+`mail-forward` function forwarded it to the `FORWARD_TO` address. That function is no longer reached; the Resend
+inbound webhook can be turned off.

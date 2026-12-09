@@ -550,7 +550,7 @@ footer .wrap { flex-direction: column; align-items: center; justify-content: cen
           </form>
           <div class="done" id="vote-done" role="status" hidden>
             <h4>Vote counted.</h4>
-            <p>In the live site this would email you when the truck is headed your way.</p>
+            <p>Thanks. We'll email you when the truck is headed your way.</p>
           </div>
         </div>
       </div>
@@ -642,12 +642,13 @@ footer .wrap { flex-direction: column; align-items: center; justify-content: cen
 
 <script src="js/sites.js"></script>
 <script src="js/supabase-config.js"></script>
+<script src="js/site-form.js"></script>
 <script src="js/circuit.js"></script>
 <script src="js/gallery.js"></script>
 <script src="js/truck-arrival.js"></script>
 <script>
 (function () {
-  // Like the brand pages' enquiry forms, this doesn't send anywhere yet: it checks the details and says thanks.
+  // The enquiry is emailed to us (js/site-form.js), with the sender's address to reply to.
   var form = document.getElementById("enquiry");
   var done = document.getElementById("enquiry-done");
   var err = document.getElementById("e-err");
@@ -660,11 +661,24 @@ footer .wrap { flex-direction: column; align-items: center; justify-content: cen
       : "";
     if (problem) { err.textContent = problem; err.hidden = false; return; }
     err.hidden = true;
-    document.getElementById("e-done-email").textContent = email.value.trim();
-    form.hidden = true;
-    done.hidden = false;
-    done.setAttribute("tabindex", "-1");
-    done.focus();
+    var val = function (id) { return document.getElementById(id).value.trim(); };
+    var button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    window.SiteForm.send({
+      form: "enquiry", name: val("e-name"), email: val("e-email"), phone: val("e-phone"), date: val("e-date"),
+      where: val("e-where"), guests: val("e-guests"), kind: val("e-kind"), time: val("e-time"),
+      want: Array.prototype.map.call(form.querySelectorAll('input[name="want"]:checked'), function (c) { return c.value; }).join(", "),
+      note: val("e-note")
+    }).then(function () {
+      document.getElementById("e-done-email").textContent = email.value.trim();
+      form.hidden = true;
+      done.hidden = false;
+      done.setAttribute("tabindex", "-1");
+      done.focus();
+    }, function (e) {
+      err.textContent = e.message;
+      err.hidden = false;
+    }).then(function () { button.disabled = false; });
   });
   document.getElementById("enquiry-again").addEventListener("click", function () {
     form.reset();
@@ -675,12 +689,8 @@ footer .wrap { flex-direction: column; align-items: center; justify-content: cen
   // On the circuit: the truck's next stops, from the Events tab in /admin.
   window.Circuit.fill();
 
-  // On the circuit: a vote for the next town. Like the enquiry, it doesn't send anywhere yet.
-  document.getElementById("vote-form").addEventListener("submit", function (e) {
-    e.preventDefault();
-    this.hidden = true;
-    document.getElementById("vote-done").hidden = false;
-  });
+  // On the circuit: a vote for the next town, emailed to us like the enquiry.
+  window.SiteForm.vote("vote-form", "vote-town", "vote-email", "vote-done", "Events: next town");
 })();
 </script>
 </body>

@@ -70,7 +70,7 @@ export async function getPayfast(db: SupabaseClient, account: string) {
 export async function sendEmail(
   db: SupabaseClient,
   brand: string,
-  message: { to: string; subject: string; html: string; text: string },
+  message: { to: string; subject: string; html: string; text: string; reply_to?: string },
 ) {
   const key = await getSecret(db, brand, "email_key");
   const { data: connection } = await db.from("yoco_connections").select("email_from").eq("brand", brand).single();

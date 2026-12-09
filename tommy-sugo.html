@@ -684,7 +684,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
       </form>
       <div id="dvote-done" role="status" hidden style="width: 100%; border: 2px solid var(--rule); padding: 32px; display: flex; flex-direction: column; gap: 8px;">
         <p style="margin: 0; font-family: var(--poster); font-size: 28px; font-weight: 700;">Vote counted.</p>
-        <p style="margin: 0;" class="muted">In the live site this would email you the day Tommy Sugo delivers to your suburb.</p>
+        <p style="margin: 0;" class="muted">Thanks. We'll email you the day Tommy Sugo delivers to your suburb.</p>
       </div>
     </div>
   </section>
@@ -988,6 +988,7 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/sites.js"></script>
 <script src="js/supabase-config.js"></script>
+<script src="js/site-form.js"></script>
 <script src="js/ordering.js"></script>
 <script src="js/account.js"></script>
 <script src="js/nav-icons.js"></script>
@@ -1077,11 +1078,7 @@ window.ORDER_COPY = {
   if (window.Circuit) { window.Circuit.fill(); window.Circuit.truckOption(); }
 
   // Delivery: suburb vote
-  document.getElementById("dvote-form").addEventListener("submit", function (e) {
-    e.preventDefault();
-    this.hidden = true;
-    document.getElementById("dvote-done").hidden = false;
-  });
+  window.SiteForm.vote("dvote-form", "dvote-suburb", "dvote-email", "dvote-done", "Tommy Sugo: delivery suburb");
 })();
 </script>
 

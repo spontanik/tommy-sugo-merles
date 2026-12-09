@@ -13,7 +13,7 @@
       "has": [
         {
           "type": "host",
-          "value": "^(www\\.)?spontanik\\.co\\.za$"
+          "value": "^(www\\.)?(spontanik\\.co\\.za|tommysugofood\\.co\\.za)$"
         }
       ],
       "status": 308,

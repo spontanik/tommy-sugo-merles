@@ -16,7 +16,7 @@ the page if Supabase isn't configured or can't be reached.
 | `js/catalog-config.js` | The fallback list of sections and price columns, used if the `brands` and `sections` tables can't be read, plus the price column labels |
 | `js/catalog.js` | Loads live items into the public pages, with Add buttons on orderable menu items |
 | `index.html` | The landing page: the two brand doors, then Events, Trucks & Catering and The Shop |
-| `events.html` | Events, Trucks & Catering for both brands (www.mmmunch.com/events.html), with the enquiry form. Photos in `images/events/` (sources in `SOURCES.txt`) |
+| `events.html` | Events, Trucks & Catering for both brands (www.mmmunch.com/events.html), with the enquiry form (emailed to tommy@mmmunch.com by the `site-message` function, see `docs/domains-and-email.md`). Photos in `images/events/` (sources in `SOURCES.txt`) |
 | `shop.html` | The combined Shop (www.mmmunch.com/shop.html): both brands' shop items in one order |
 | `js/cart.js` | The order itself, kept in cookies on mmmunch.com so one order follows the customer across the brand sites and the Shop |
 | `js/order.js` | The cart and checkout rules on the brand pages and the Shop (`window.ORDER_COPY` in each page holds its wording) |
