@@ -1,5 +1,6 @@
 // Reading Xero (Spontanik PTY LTD) from the backend: signing in with the business's own Xero app, keeping the sign-in
-// alive, and copying Xero's items for the Menu check. Every call is written to xero_api_log. Phase 1 only reads.
+// alive, copying Xero's items for the Menu check, and sending the product list's prices to those items. Every call is
+// written to xero_api_log.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.95.0";
 import { getSecret, setSecret } from "./yoco.ts";
 import { accountOf } from "./orders.ts";
@@ -9,8 +10,9 @@ import { type XeroItem, xeroItemRow } from "./menu-check.ts";
 export const XERO_ACCOUNT = accountOf("tommy");
 // Where Xero sends the admin back after they allow access. It must be listed exactly like this in the Xero app.
 export const XERO_REDIRECT = "https://admin.mmmunch.com/";
-// Read-only: items and accounts. Writing items later needs "accounting.settings" and a new sign-in.
-export const XERO_SCOPES = "offline_access accounting.settings.read";
+// Items and accounts, read and change. Sign-ins from before prices were sent ask only for "accounting.settings.read",
+// and need connecting again before prices can be sent.
+export const XERO_SCOPES = "offline_access accounting.settings";
 
 const AUTHORIZE_URL = "https://login.xero.com/identity/connect/authorize";
 const TOKEN_URL = "https://identity.xero.com/connect/token";
@@ -150,4 +152,19 @@ export async function refreshXeroItems(db: SupabaseClient): Promise<number | nul
     await finish(false, (e as Error).message);
     throw e;
   }
+}
+
+// Changes items, matched on ItemID and code. Xero refuses the whole batch if any item fails its checks.
+export async function postXeroItems(db: SupabaseClient, items: object[]) {
+  const auth = await accessToken(db);
+  if (!auth) throw new XeroError("Xero isn't connected. Connect it in Settings.");
+  await call(db, "POST", `${API}/Items`, {
+    headers: { Authorization: `Bearer ${auth.token}`, "xero-tenant-id": auth.tenantId, Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ Items: items }),
+  }, (status, json) => {
+    if (status === 401 || status === 403) return "Xero didn't allow changing items. Press Connect again on the Xero card in Settings, and allow it.";
+    // deno-lint-ignore no-explicit-any
+    const reasons = (json?.Elements ?? []).flatMap((e: any) => (e.ValidationErrors ?? []).map((v: any) => `${e.Code ?? ""}: ${v.Message}`));
+    return reasons.length ? "Xero refused: " + reasons.join("; ") : `Xero returned an error (${status}) for the items.`;
+  });
 }

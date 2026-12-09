@@ -1795,10 +1795,11 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       loadProducts(loadSeq, true);
     } });
     var add = h("button", { class: "btn ghost", type: "button", text: "+ Add product", onclick: function () { openProduct(null, {}); } });
-    var send = d.products ? h("button", { class: "btn save", type: "button", text: "Send prices to Yoco", onclick: openSendYoco }) : null;
+    var send = d.products ? h("button", { class: "btn save", type: "button", text: "Send prices to Yoco", onclick: function () { openSend("yoco"); } }) : null;
+    var sendXero = d.products && d.about.xero ? h("button", { class: "btn save", type: "button", text: "Send prices to Xero", onclick: function () { openSend("xero"); } }) : null;
     box.appendChild(h("div", { class: "panel-top" }, [
       h("p", { class: "yoco-status", text: d.products ? plural(d.products, "product") + " · " + d.rows.filter(needsWork).length + " need attention" : "The product list is empty." }),
-      h("div", { class: "inline" }, [add, check, send])
+      h("div", { class: "inline" }, [add, check, send, sendXero])
     ]));
 
     // Where each comparison comes from.
@@ -1815,7 +1816,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         var n = d.about.mrd[b].length;
         return h("span", {}, [i ? ", " : "", h("a", { href: "#" + b + "/settings", text: brandInfo(b).label }), n ? " " + plural(n, "item") : " no menu yet"]);
       }), [". It can't be read, so each brand's menu is typed in, in its Settings."]))])));
-    box.appendChild(h("p", { class: "section-note", text: "The prices are set here. The website follows each product's price as soon as it's saved (for items linked to a Yoco size with the same SKU). The Yoco till gets its prices from Send prices to Yoco. Every product's SKU is its Xero item code, and Yoco should use the same one. A higher price on Uber Eats or Mr D is fine; a lower one is marked. Xero, Uber Eats and Mr D aren't changed from here yet." }));
+    box.appendChild(h("p", { class: "section-note", text: "The prices are set here. The website follows each product's price as soon as it's saved (for items linked to a Yoco size with the same SKU). The Yoco till gets its prices from Send prices to Yoco, and Xero's items from Send prices to Xero. Every product's SKU is its Xero item code, and Yoco should use the same one. A higher price on Uber Eats or Mr D is fine; a lower one is marked. Uber Eats and Mr D aren't changed from here yet." }));
 
     if (!d.products) {
       var fill = h("button", { class: "btn save", type: "button", text: "Fill from Xero", disabled: !d.sources.xero, onclick: function () {
@@ -2013,8 +2014,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 
   // The product dialog, made once.
   var prodDlg = null;
-  // Send prices to Yoco: what the till would change, with a tick for each, then sends the ticked ones through the
-  // prices function. Yoco replaces an item whole, so each is read back and checked; the result says which didn't go.
+  // Send prices to Yoco or Xero: what would change, with a tick for each, then sends the ticked ones through the prices
+  // function, which reads each back and checks it; the result says which didn't go.
   var sendDlg = null;
   async function pricesCall(action, extra) {
     var res = await db.functions.invoke("prices", { body: Object.assign({ action: action }, extra || {}) });
@@ -2027,18 +2028,30 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     return res.data;
   }
 
-  function openSendYoco() {
+  var SEND_TO = {
+    yoco: { name: "Yoco", hint: "These change on the Yoco till as soon as they're sent: each product's till price, or its price when it has none. Untick any to leave alone." },
+    xero: { name: "Xero", hint: "These change Xero's items, the prices new invoices start from: each product's price (not the till price). Untick any to leave alone." }
+  };
+  function openSend(sys) {
+    var to = SEND_TO[sys];
     if (sendDlg) sendDlg.remove();
-    var out = h("div", { class: "body" }, [h("p", { text: "Comparing the product list with Yoco…" })]);
+    var out = h("div", { class: "body" }, [h("p", { text: "Comparing the product list with " + to.name + "…" })]);
     var err = h("p", { class: "msg err", role: "alert", hidden: true });
-    var go = h("button", { class: "btn save", type: "submit", text: "Send to Yoco", disabled: true });
+    var go = h("button", { class: "btn save", type: "submit", text: "Send to " + to.name, disabled: true });
+    var locked = false;
     var ticks = [];
     function draw(res) {
       out.textContent = "";
       ticks = [];
-      if (!res.changes.length) out.appendChild(h("p", { text: "Yoco already has every price from the list." }));
+      locked = res.canWrite === false;
+      if (locked) {
+        out.appendChild(h("div", { class: "notice" }, [h("p", {}, ["The Xero connection can only read so far. On the Xero card in ",
+          h("a", { href: "#both/settings", onclick: function () { sendDlg.close(); }, text: "Settings" }),
+          ", press Connect again and allow it to change items. Then come back here."])]));
+      }
+      if (!res.changes.length) out.appendChild(h("p", { text: to.name + " already has every price from the list." }));
       else {
-        out.appendChild(h("p", { class: "hint", text: "These change on the Yoco till as soon as they're sent. Untick any to leave alone." }));
+        out.appendChild(h("p", { class: "hint", text: to.hint }));
         out.appendChild(h("ul", { class: "send-list" }, res.changes.map(function (c) {
           var box = h("input", { type: "checkbox", checked: true, value: c.sku, onchange: count });
           ticks.push(box);
@@ -2053,11 +2066,11 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     }
     function count() {
       var n = ticks.filter(function (t) { return t.checked; }).length;
-      go.disabled = !n;
-      go.textContent = n ? "Send " + plural(n, "price") + " to Yoco" : "Send to Yoco";
+      go.disabled = !n || locked;
+      go.textContent = n ? "Send " + plural(n, "price") + " to " + to.name : "Send to " + to.name;
     }
     function load() {
-      pricesCall("yoco_preview").then(draw).catch(function (e) { out.textContent = ""; err.textContent = e.message; err.hidden = false; });
+      pricesCall(sys + "_preview").then(draw).catch(function (e) { out.textContent = ""; err.textContent = e.message; err.hidden = false; });
     }
     var form = h("form", { class: "dlg", method: "dialog", novalidate: true, onsubmit: function (e) {
       e.preventDefault();
@@ -2066,20 +2079,20 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       err.hidden = true;
       go.disabled = true;
       go.textContent = "Sending…";
-      pricesCall("yoco_send", { skus: skus }).then(function (res) {
+      pricesCall(sys + "_send", { skus: skus }).then(function (res) {
         var bad = res.results.filter(function (r) { return r.error; });
         var sent = res.results.length - bad.length;
         out.textContent = "";
-        out.appendChild(h("p", { text: (sent ? plural(sent, "price") + " sent to Yoco." : "Nothing was sent.") + (res.left ? " " + plural(res.left, "more") + " to go: send again." : "") }));
+        out.appendChild(h("p", { text: (sent ? plural(sent, "price") + " sent to " + to.name + "." : "Nothing was sent.") + (res.left ? " " + plural(res.left, "more") + " to go: send again." : "") }));
         if (bad.length) out.appendChild(h("ul", {}, bad.map(function (r) { return h("li", { text: r.sku + " " + r.name + ": " + r.error }); })));
         go.textContent = "Check again";
         go.disabled = false;
-        go.onclick = function (ev) { ev.preventDefault(); go.onclick = null; out.replaceChildren(h("p", { text: "Comparing the product list with Yoco…" })); load(); };
-        toast(sent ? plural(sent, "price") + " sent to Yoco." : "Nothing was sent to Yoco.", !!bad.length);
+        go.onclick = function (ev) { ev.preventDefault(); go.onclick = null; out.replaceChildren(h("p", { text: "Comparing the product list with " + to.name + "…" })); load(); };
+        toast(sent ? plural(sent, "price") + " sent to " + to.name + "." : "Nothing was sent to " + to.name + ".", !!bad.length);
         loadProducts(loadSeq, false);
       }).catch(function (e) { err.textContent = e.message; err.hidden = false; count(); });
     } }, [
-      h("header", {}, [h("h2", { text: "Send prices to Yoco" }), h("button", { class: "btn ghost", type: "button", text: "Close", onclick: function () { sendDlg.close(); } })]),
+      h("header", {}, [h("h2", { text: "Send prices to " + to.name }), h("button", { class: "btn ghost", type: "button", text: "Close", onclick: function () { sendDlg.close(); } })]),
       out, err,
       h("footer", {}, [h("div", { class: "right" }, [go])])
     ]);
@@ -2246,10 +2259,10 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     var st = xeroState.status;
     var kids = [];
     kids.push(h("p", { class: "yoco-status", text: st.tenantName
-      ? "Connected to " + st.tenantName + ", read-only. " + (st.lastSyncAt ? "Items last read " + when(st.lastSyncAt) + ": " + (st.lastSyncMessage || "") : "")
+      ? "Connected to " + st.tenantName + (st.canChangeItems ? ", can change items' prices. " : ", read-only: press Connect again to allow sending prices. ") + (st.lastSyncAt ? "Items last read " + when(st.lastSyncAt) + ": " + (st.lastSyncMessage || "") : "")
       : st.clientId ? "App saved. Press Connect Xero to sign in." : "Not connected." }));
     if (st.tenantName && st.lastSyncOk === false) kids.push(h("p", { class: "msg err", text: st.lastSyncMessage || "The last read failed." }));
-    kids.push(h("p", { class: "hint", text: "The Products tab compares the product list with Xero's items, so every SKU matches its Xero item code. This connection can only read Xero. Xero ends a sign-in that isn't used for 60 days; pressing Check again on the Products tab keeps it alive." }));
+    kids.push(h("p", { class: "hint", text: "The Products tab compares the product list with Xero's items, so every SKU matches its Xero item code. Send prices to Xero on the Products tab changes Xero's items' prices; a connection made before that only reads, so press Connect again once to allow it. Xero ends a sign-in that isn't used for 60 days; pressing Check again on the Products tab keeps it alive." }));
 
     var setup = h("details", { open: !st.clientId }, [h("summary", { text: "Setting up the Xero app" }), h("ul", {}, [
       h("li", { text: "Signed in to Xero, open developer.xero.com, My Apps, and add a new app: a Web app named “Spontanik website”." }),
