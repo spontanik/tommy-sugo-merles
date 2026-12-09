@@ -65,6 +65,7 @@ export function itemUpdate(item: Json, prices: Map<string, number>): Json {
   const body = {
     name: item.name,
     type: item.type ?? "product",
+    brand_id: item.brand_id ?? null,
     description: item.description ?? null,
     category_id: item.category_id ?? null,
     image_id: list(item.images)[0]?.id ?? null,
@@ -99,7 +100,7 @@ export function itemUpdate(item: Json, prices: Map<string, number>): Json {
 // What should be the same before and after: everything this doesn't mean to change.
 function shape(item: Json) {
   return JSON.stringify({
-    name: item?.name, category: item?.category_id, type: item?.type, stock: item?.stock_tracking ?? "none",
+    name: item?.name, brand: item?.brand_id ?? null, category: item?.category_id, type: item?.type, stock: item?.stock_tracking ?? "none",
     taxes: list(item?.taxes).map((t) => t.id).sort(),
     groups: list(item?.modifier_groups).map((g) => g.id + ":" + g.ordinal).sort(),
     options: list(item?.options).map((o) => o.name + "=" + list(o.values).map((x) => x.name).join("|")),

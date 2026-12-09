@@ -22,7 +22,7 @@ test("two Yoco sizes sharing a SKU aren't sent, and say why", () => {
 });
 
 const yocoItem = () => ({
-  id: "item", name: "Schnitz Roll", description: null, type: "product", category_id: "cat", images: [], taxes: [{ id: "vat" }],
+  id: "item", name: "Schnitz Roll", brand_id: "brand-1", description: null, type: "product", category_id: "cat", images: [], taxes: [{ id: "vat" }],
   default_price: { amount: 12500, currency: "ZAR" }, default_barcode: null, default_cost_price: null, default_duration: null,
   location_availability: { is_available_at_all_locations: true, included_location_ids: [], excluded_location_ids: [] },
   modifier_groups: [{ id: "g1", ordinal: 1, name: "Sauce", modifiers: [{ id: "m" }] }],
@@ -40,6 +40,7 @@ test("the item goes back whole, with only the chosen size's price changed", () =
   assert.equal(body.default_price.amount, 12500);
   assert.deepEqual(body.modifier_groups, [{ id: "g1", ordinal: 1 }]);
   assert.deepEqual(body.tax_ids, ["vat"]);
+  assert.equal(body.brand_id, "brand-1");
   assert.deepEqual(body.options[0].values, [{ name: "Single" }, { name: "Double" }]);
 });
 
