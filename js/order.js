@@ -57,6 +57,15 @@
     ".opt-choice .opt-name{flex:1;min-width:0}" +
     ".opt-choice .opt-price{font-weight:700;font-variant-numeric:tabular-nums}" +
     ".opt-choice input:disabled~span{opacity:.45}" +
+    ".opt-pick input{order:3}" +
+    ".opt-add{position:relative}" +
+    ".opt-add input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}" +
+    ".opt-plus{order:3;flex:none;width:32px;height:32px;box-sizing:border-box;border:2px solid currentColor;border-radius:50%;" +
+      "display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;line-height:1}" +
+    ".opt-plus::before{content:'+'}" +
+    ".opt-add input:checked~.opt-plus{background:var(--ink);color:var(--surface);border-color:var(--ink)}" +
+    ".opt-add input:checked~.opt-plus::before{content:'\\2713';font-size:16px}" +
+    ".opt-add input:focus-visible~.opt-plus{outline:2px solid currentColor;outline-offset:3px}" +
     ".opt-more{align-self:flex-start;min-height:44px;padding:0;background:none;border:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}" +
     ".opt-err{margin:0;font-weight:700}" +
     ".opt-foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}" +
@@ -241,6 +250,11 @@
     row.appendChild(input);
     row.appendChild(node("span", "opt-name", label));
     if (price) row.appendChild(node("span", "opt-price", price));
+    // An extra is picked with a round + on the right, which turns into a filled tick. The checkbox stays underneath,
+    // hidden, so the keyboard, screen readers and each group's limit work as before.
+    if (type === "checkbox") { row.classList.add("opt-add"); row.appendChild(node("span", "opt-plus")); }
+    // The radio buttons of a "choose 1" group sit on the right too, in line with the +.
+    if (type === "radio") row.classList.add("opt-pick");
     return { row: row, input: input };
   }
 
