@@ -5,7 +5,8 @@
      - its add buttons and the steppers on its products are hidden: everything else, prices included, stays
        (html[data-closed~="brand"] … [data-brand="brand"] in the styles below; a brand page's body carries data-brand,
        and on the combined Shop each product does)
-     - a banner at the top says it's closed and when it opens again
+     - a banner at the top says it's closed, with the brand's own line ("Oh crust!", "Oh schnitz!"), and when it opens
+       again
    [data-hours="brand"] shows the brand's weekly hours, once they're set.
    window.Ordering.closedMessage(brands) is what the checkout says for an order holding those brands (null when they're
    all open). The order-create function checks again, so a page left open can't order from a closed brand.
@@ -15,6 +16,9 @@
   if (!conf.url || !conf.key || /YOUR-/.test(conf.url + conf.key)) return;
   var page = document.body.getAttribute("data-brand"); // "tommy", "merles", or "both" on the combined Shop
   var NAMES = { tommy: "Tommy Sugo", merles: "Merle's" };
+  // The banner's first line while a brand is closed: on its own page, and on the combined Shop.
+  var CLOSED_LINE = { tommy: "Oh crust! We're closed right now.", merles: "Oh schnitz! We're closed right now." };
+  var CLOSED_LINE_BOTH = { tommy: "Oh crust! Tommy Sugo is closed right now.", merles: "Oh schnitz! Merle's is closed right now." };
   var DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
   var EVERY_MS = 60000;
   var rows = null;
@@ -27,8 +31,14 @@
       c + '[data-product][data-brand="' + b + '"] .stepper,' + c + '[data-brand="' + b + '"] [data-order-note],' +
       c + '.add-tile[data-add-brand="' + b + '"]{display:none!important}';
   }).join("") +
-    ".ordering-closed{margin:0;padding:10px 16px;background:#111;color:#fff;font:700 15px/1.4 system-ui,sans-serif;text-align:center}" +
-    ".ordering-closed p{margin:0}";
+    // The banner, in each brand's colours and poster lettering: the brand line big, the details under it.
+    ".ordering-closed{margin:0;padding:14px 16px;background:#111;color:#fff;font:600 15px/1.4 var(--sans,system-ui),sans-serif;text-align:center}" +
+    ".ordering-closed p{margin:0}" +
+    ".ordering-closed .oc-head{font-family:var(--poster,Impact),sans-serif;font-size:clamp(20px,3vw,28px);line-height:1.15;letter-spacing:.02em;text-transform:uppercase}" +
+    ".ordering-closed .oc-head + p{margin-top:4px}" +
+    'body[data-brand="tommy"] .ordering-closed{background:#f2f2f2;color:#000;border-bottom:4px solid #ec1c24}' +
+    'body[data-brand="tommy"] .ordering-closed .oc-head{color:#ec1c24}' +
+    'body[data-brand="merles"] .ordering-closed{background:#fff;color:#000;border-bottom:3px solid #000}';
   document.head.appendChild(style);
 
   // "today at 11:00", "tomorrow at 11:00", "on Friday at 11:00", in South African time (as the backend's whenOpens).
@@ -78,8 +88,10 @@
 
     var mine = page === "both" ? ["tommy", "merles"] : [page];
     var lines = closed(mine).map(function (r) {
-      var who = page === "both" ? NAMES[r.brand] + ": online ordering is closed." : "Online ordering is closed.";
-      return who + (r.opens_at ? " We open again " + whenOpens(r.opens_at) + "." : "");
+      return {
+        head: (page === "both" ? CLOSED_LINE_BOTH : CLOSED_LINE)[r.brand] || (NAMES[r.brand] + " is closed right now."),
+        text: "Online ordering is closed." + (r.opens_at ? " We open again " + whenOpens(r.opens_at) + "." : "")
+      };
     });
     var banner = document.querySelector(".ordering-closed");
     if (lines.length) {
@@ -92,7 +104,15 @@
         if (header) header.insertBefore(banner, header.firstChild); else document.body.insertBefore(banner, document.body.firstChild);
       }
       banner.textContent = "";
-      lines.forEach(function (l) { var p = document.createElement("p"); p.textContent = l; banner.appendChild(p); });
+      lines.forEach(function (l) {
+        var head = document.createElement("p");
+        head.className = "oc-head";
+        head.textContent = l.head;
+        var p = document.createElement("p");
+        p.textContent = l.text;
+        banner.appendChild(head);
+        banner.appendChild(p);
+      });
       if (page !== "both") banner.lastChild.textContent += " You can still look through the menu.";
     } else if (banner) {
       banner.remove();

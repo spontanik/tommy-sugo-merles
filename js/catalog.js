@@ -81,6 +81,11 @@
       "[data-section-flow] > .col:not([hidden]){display:contents}" +
       ".cols > .col::before,.pizza-cols > div::before{display:none!important}" +
       "[data-section-flow] [data-section]{margin-top:0}" +
+      // Tommy Sugo's sections sit closer together: the page's own column gaps (.cols, .pizza-cols) give way to a
+      // 32px space under each section's tiles, and the extras and the line before Cold Drinks are pulled in too.
+      (brand === "tommy" ? "[data-section-flow]{gap:0!important}.pizza-cols > div{gap:0!important}" +
+        "[data-section-flow] [data-menu-items]{margin:12px 0 32px!important}" +
+        ".extras{margin-top:8px!important}.menu-break{margin:40px 0 32px!important}" : "") +
       "[data-menu-items]{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));" +
         "gap:16px;margin:16px 0 48px}" +
       ".mcard-words{display:flex;flex-direction:column;gap:6px;min-width:0;padding:16px}" +
