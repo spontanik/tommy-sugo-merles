@@ -65,9 +65,11 @@
   // and the M out of MERLE'S on the Kombi light up red, pop out and fly up to meet in the middle: MMM. They chew twice,
   // mmm; four dots pop in and MUNCH stamps down beside them, mmm.... munch; then MUNCH slides back, its M swallowed by
   // the third M, to MMMUNCH, and .com and a red line come in under it: mmmunch.com. (After mmmunch.html.) It holds,
-  // then shrinks away as the letters go back onto the trucks, and the rest plays as in version 1, from the faces
-  // turning to each other on: everything from there is WORD_SHIFT later.
+  // then flies into the top-left corner of the grey banner, where it stays as the logo, as the letters go back onto
+  // the trucks; and the rest plays as in version 1, from the faces turning to each other on: everything from there is
+  // WORD_SHIFT later.
   var V2 = /[?&]version=2(&|$)/.test(location.search);
+  if (V2) root.classList.add("mmm");
   var WORD_SHIFT = 8000;
   if (V2) {
     ["handoff", "events", "shop", "end"].forEach(function (k) { T[k] += WORD_SHIFT; });
@@ -84,7 +86,7 @@
       chomp: [9400, 10350],     // MUNCH slides back; its M is swallowed by the third M: MMMUNCH
       com: [10500, 11000],      // .com
       rule: [10750, 11400],     // the red line under it
-      away: [12300, 12800]      // the word shrinks away; the letters go back on the trucks
+      dock: [12300, 13000]      // the word flies into the banner's corner; the letters go back on the trucks
     };
   }
   // Each truck in its own units: the road is y 0. Tommy's truck faces right, its back at x 0 and front bumper at 392;
@@ -230,8 +232,11 @@
       // big as half the screen allows); afterwards they're beside the Events heading.
       L.left = 0; L.right = vw; L.c = vw / 2; L.road = Math.round(vh * .62);
       L.s = Math.min(.5, (vw / 2 - 8) / (T_FRONT + RECOIL));
-      $("li-bd-t").setAttribute("width", vw / 2); $("li-bd-t").setAttribute("height", vh);
-      $("li-bd-m").setAttribute("x", vw / 2); $("li-bd-m").setAttribute("width", vw / 2); $("li-bd-m").setAttribute("height", vh);
+      // (Version 2 leaves the grey banner showing above them, for the logo to land in.)
+      var bdTop = V2 ? box(document.querySelector(".top")).bottom : 0;
+      ["li-bd-t", "li-bd-m"].forEach(function (id) { $(id).setAttribute("y", bdTop); $(id).setAttribute("height", Math.max(0, vh - bdTop)); });
+      $("li-bd-t").setAttribute("width", vw / 2);
+      $("li-bd-m").setAttribute("x", vw / 2); $("li-bd-m").setAttribute("width", vw / 2);
     } else {
       // Wide: along the bottom of the two doors, meeting on the middle line. The doors are bare while they're there,
       // so they're big: Tommy's truck is ENTRY of its door's width, as long as both stay under the logos (so the faces
@@ -475,8 +480,11 @@
   function layoutWord() {
     if (!word) return;
     var W_ = word, CAP = W_.CAP, adv = W_.adv, MER = W_.MER;
-    $("li-w-rl").setAttribute("x", L.c - 20000);
+    // Black letters print paper only on Tommy's half below the banner.
+    var banner = box(document.querySelector(".top"));
+    $("li-w-rl").setAttribute("x", L.c - 20000); $("li-w-rl").setAttribute("y", banner.bottom);
     $("li-w-rr").setAttribute("x", L.c);
+    $("li-w-rt").setAttribute("height", banner.bottom + 10000);
     var top = L.narrow ? 36 : box(doorT).top + 28, bottom = L.road - 262 * L.s;
     var cy = (top + bottom) / 2, room = Math.max(60, bottom - top);
     var maxW = (L.right - L.left) * (L.narrow ? .9 : .8);
@@ -519,7 +527,17 @@
     var Fin = W_.Fin, ruleY = Fin[0].baseY + .28 * Fin[0].F;
     W_.rule.setAttribute("y1", ruleY.toFixed(2)); W_.rule.setAttribute("y2", ruleY.toFixed(2));
     W_.ruleL = Fin[0].left; W_.ruleR = Fin[7].left + Fin[7].w;
-    W_.mid = { x: L.c, y: (Fin[0].cy + ruleY) / 2 };
+    W_.ruleW = Math.max(3, 6 * W_.U * 1.4);
+    // The finished word's box (the tallest letter, Merle's M, to the bottom of the line), and the logo's place: in the
+    // banner's top-left corner, MARK_H tall, centred on the banner's height.
+    var top = Fin[2].cy - MER.h * Fin[2].scale / 2, bot = ruleY + W_.ruleW / 2;
+    var MARK_H = L.narrow ? 22 : 26, k = MARK_H / (bot - top), markW = (W_.ruleR - W_.ruleL) * k;
+    W_.from = { x: (W_.ruleL + W_.ruleR) / 2, y: (top + bot) / 2 };
+    W_.to = { x: banner.left + (L.narrow ? 16 : 24) + markW / 2, y: banner.top + banner.height / 2, k: k };
+    // On a phone the banner's words move over to make room for it, which can change the banner's height: if the
+    // logo's width changed, lay it all out again.
+    var mw = Math.ceil(markW) + "px";
+    if (root.style.getPropertyValue("--mark-w") !== mw) { root.style.setProperty("--mark-w", mw); layout(); }
   }
 
   // Where each of the three M's sits on its truck right now, in page pixels.
@@ -547,18 +565,17 @@
     var layer = $("li-mmm");
     if (!V2 || !word || !word.A) { layer.setAttribute("display", "none"); return; }
     var w = T.word, W_ = word, U = W_.U, A = W_.A, B = W_.B, Fin = W_.Fin;
-    var live = t >= w.lit[0] && t < w.away[1];
+    var live = t >= w.lit[0];
     layer.setAttribute("display", live ? "inline" : "none");
     // The letters on the trucks: gone while they're up in the word, back as it goes.
-    var back = t < w.lit[0] ? 1 : prog(t, w.away[0] + 150, w.away[1]);
+    var back = t < w.lit[0] ? 1 : prog(t, w.dock[0] + 150, w.dock[1]);
     W_.mm.style.fillOpacity = back.toFixed(3);
     if (W_.vanM) W_.vanM.setAttribute("opacity", back.toFixed(3));
     if (!live) return;
 
-    // The whole word shrinks away at the end.
-    var aw = easeIn3(prog(t, w.away[0], w.away[1])), mid = W_.mid, k = 1 - .25 * aw;
-    W_.g.setAttribute("transform", "translate(" + mid.x.toFixed(2) + " " + mid.y.toFixed(2) + ") scale(" + k.toFixed(4) + ") translate(" + (-mid.x).toFixed(2) + " " + (-mid.y).toFixed(2) + ")");
-    W_.g.setAttribute("opacity", (1 - aw).toFixed(3));
+    // At the end the whole word flies up into the banner's corner, shrinking to the logo's size on the way.
+    var dk = easeIO3(prog(t, w.dock[0], w.dock[1])), fr = W_.from, to = W_.to, k = lerp(1, to.k, dk);
+    W_.g.setAttribute("transform", "translate(" + lerp(fr.x, to.x, dk).toFixed(2) + " " + lerp(fr.y, to.y, dk).toFixed(2) + ") scale(" + k.toFixed(4) + ") translate(" + (-fr.x).toFixed(2) + " " + (-fr.y).toFixed(2) + ")");
 
     var hi = easeOutCubic(prog(t, w.lit[0], w.lit[1]));
     var toB = easeIO3(prog(t, w.toB[0], w.toB[1]));
@@ -609,7 +626,7 @@
     var r = easeIO3(prog(t, w.rule[0], w.rule[1]));
     W_.rule.setAttribute("x1", W_.ruleL.toFixed(2));
     W_.rule.setAttribute("x2", lerp(W_.ruleL, W_.ruleR, r).toFixed(2));
-    W_.rule.setAttribute("stroke-width", Math.max(3, 6 * U * 1.4).toFixed(2));
+    W_.rule.setAttribute("stroke-width", W_.ruleW.toFixed(2));
     W_.rule.setAttribute("opacity", r > 0 ? 1 : 0);
   }
 
