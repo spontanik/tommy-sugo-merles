@@ -1,4 +1,4 @@
-// Called by the kitchen display (admin.spontanik.co.za/kitchen) and by the kitchen logins card in /admin Settings.
+// Called by the kitchen display (admin.mmmunch.com/kitchen) and by the kitchen logins card in /admin Settings.
 // Kitchen logins and admins can use the screen; only admins can add or remove kitchen logins.
 // Deploy with verify_jwt off: the session is checked below.
 import { adminClient } from "../_shared/yoco.ts";
@@ -12,7 +12,7 @@ import { MAX_PREP_MINUTES, pauseUntil, prepSeconds } from "../_shared/uber-store
 
 const BRANDS = ["tommy", "merles"];
 // Invites land on the admin page, which can set a password. It sends kitchen logins on to the kitchen screen.
-const INVITE_TO = "https://admin.spontanik.co.za/";
+const INVITE_TO = "https://admin.mmmunch.com/";
 
 function randomHex(bytes: number) {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes))).map((b) => b.toString(16).padStart(2, "0")).join("");

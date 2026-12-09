@@ -1,6 +1,6 @@
 /* The order (cart) shared by every page that sells: Tommy Sugo, Merle's and the combined Shop. One order can hold both
-   brands, so it has to follow the customer between tommy.spontanik.co.za, merles.spontanik.co.za and spontanik.co.za.
-   Browser storage is per address, so it's kept in cookies set for the whole spontanik.co.za domain instead (split over
+   brands, so it has to follow the customer between tommy.mmmunch.com, merles.mmmunch.com and www.mmmunch.com.
+   Browser storage is per address, so it's kept in cookies set for the whole mmmunch.com domain instead (split over
    a few cookies, as each is limited to about 4 KB). On a local copy it's simply cookies for that one address.
 
    A line: { key, brand, kind ("menu" | "shop"), id, qty, variantId, modifierIds, name, each, stock }
@@ -14,7 +14,7 @@
   var MAX_CHUNKS = 6; // about 18 KB in all
   var DAYS = 3;
   var MAX_QTY = 20;
-  var DOMAIN = "spontanik.co.za";
+  var DOMAIN = "mmmunch.com";
   var host = location.hostname;
   var shared = host === DOMAIN || host.slice(-DOMAIN.length - 1) === "." + DOMAIN;
   var attrs = "; path=/; samesite=lax" + (shared ? "; domain=." + DOMAIN : "") + (location.protocol === "https:" ? "; secure" : "");

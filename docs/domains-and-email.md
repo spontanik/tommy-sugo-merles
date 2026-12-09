@@ -1,17 +1,22 @@
 # Domains and email
 
-Where everything lives once it's set up:
+Where everything lives (moved to mmmunch.com in December 2026, see "Moving to mmmunch.com" below):
 
 | Address | What it serves |
 | --- | --- |
-| `spontanik.co.za` (and `www.`) | The main page, both kitchens (`index.html`) |
-| `tommy.spontanik.co.za` | Tommy Sugo (`tommy-sugo.html`) |
-| `merles.spontanik.co.za` | Merle's (`merles-schnitz.html`) |
-| `admin.spontanik.co.za` | Housemates, the admin (`admin/index.html`) |
-| `merles.co.za` | Later: forwards to `merles.spontanik.co.za`, and Merle's emails could come from here |
+| `www.mmmunch.com` | The main page, both kitchens (`index.html`), with Events, the Shop and the Gallery |
+| `mmmunch.com` | Forwards to `www.mmmunch.com` |
+| `tommy.mmmunch.com` | Tommy Sugo (`tommy-sugo.html`) |
+| `merles.mmmunch.com` | Merle's (`merles-schnitz.html`) |
+| `admin.mmmunch.com` | Housemates, the admin (`admin/index.html`), and the kitchen screen (`/kitchen`) |
+| `spontanik.co.za`, `www.`, `tommy.`, `merles.`, `admin.` | Forward to the same page on mmmunch.com |
+| `merles.co.za` | Later: forwards to `merles.mmmunch.com` |
 | `tommysugofood.co.za` | Later: Tommy Sugo's emails could come from here. It's still the Shopify store |
 
-For now all email is sent from `spontanik.co.za` (step 5).
+The admin moved too. Uber Eats and Xero send the admin back after signing in, to the address set in their developer
+dashboards (`UBER_REDIRECT` in `_shared/uber.ts`, `XERO_REDIRECT` in `_shared/xero.ts`), and Supabase's invite and
+password-reset emails go to its Site URL. All of them are `https://admin.mmmunch.com/` now, and the dashboards have to
+say the same. Kitchen screens have to sign in again at the new address: a sign-in belongs to one address.
 
 `order.html`, `account.html`, the images and scripts are shared, so they open at every address.
 
@@ -25,8 +30,33 @@ rewrite can't make `/` show `tommy-sugo.html` while `index.html` exists. Routes 
 
 Who holds what:
 
-- `spontanik.co.za` and `merles.co.za`: GoDaddy.
+- `mmmunch.com`, `spontanik.co.za` and `merles.co.za`: GoDaddy.
 - `tommysugofood.co.za`: domains.co.za.
+
+## Moving to mmmunch.com
+
+Steps 1 to 6 below are how spontanik.co.za was first set up. The move to mmmunch.com, in this order:
+
+1. Merge the code change (`vercel.json`, `js/sites.js`, `js/cart.js`, `_shared/orders.ts`). Until the new domains point
+   at Vercel, it changes nothing that anyone sees except that `spontanik.co.za` forwards to an address that doesn't open
+   yet. Both are closed until launch anyway.
+2. Vercel → **Settings → Domains**: add `www.mmmunch.com`, `mmmunch.com`, `tommy.mmmunch.com`, `merles.mmmunch.com`
+   and `admin.mmmunch.com`. Keep all the spontanik.co.za domains: they do the forwarding.
+3. GoDaddy → **mmmunch.com → DNS**: delete the parked **A** records for `@` and the **CNAME** for `www`, then add what
+   Vercel shows for each name (usually **A `@` → `76.76.21.21`**, **CNAME `www`, `tommy`, `merles`, `admin` →
+   `cname.vercel-dns.com`**). Wait until Vercel shows **Valid Configuration** for all five.
+4. Supabase → **Authentication → URL Configuration**: Site URL `https://admin.mmmunch.com/`, and add
+   `https://www.mmmunch.com/**`, `https://tommy.mmmunch.com/**`, `https://merles.mmmunch.com/**` and
+   `https://admin.mmmunch.com/**` to Redirect URLs. Keep the spontanik ones for links already sent.
+5. Deploy the functions that send order links or name the admin, now that the new addresses open:
+   `supabase functions deploy order-create payfast-notify yoco-payment-webhook order-admin order-status my-orders kitchen uber-admin xero-admin --project-ref awazfdglfhmkejrctnkz --no-verify-jwt`
+6. Order emails from mmmunch.com: see step 5 below, with `mmmunch.com` in place of `spontanik.co.za`. Resend's free plan
+   has no free domain slot, so it needs one first. Once Resend shows the domain as **Verified**, change **Send from** in
+   Housemates → Tommy Sugo → Settings → Order Emails (for example `Tommy Sugo <tommy@mmmunch.com>`), and send a test.
+7. Uber Eats: the app's privacy policy is `https://www.mmmunch.com/privacy.html` and its redirect URI
+   `https://admin.mmmunch.com/`. Xero (developer.xero.com → the app → Configuration): add the redirect URI
+   `https://admin.mmmunch.com/`. Until each is changed, signing in to that service from the admin fails. The Xero
+   connection already made keeps working: it doesn't need the redirect again.
 
 Do the steps in this order. Step 4 is the only one that can break something if it's done too early.
 
@@ -151,7 +181,7 @@ Until this is set, only the Supabase project's team members receive account emai
    the values Vercel shows (usually **A `@` → `76.76.21.21`** and **CNAME `www` → `cname.vercel-dns.com`**). Leave the
    Resend records alone.
 
-`vercel.json` already sends both to `merles.spontanik.co.za`.
+`vercel.json` already sends both to `merles.mmmunch.com`.
 
 ## Later: tommysugofood.co.za
 

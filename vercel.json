@@ -13,12 +13,12 @@
       "has": [
         {
           "type": "host",
-          "value": "www\\.spontanik\\.co\\.za"
+          "value": "^(www\\.)?spontanik\\.co\\.za$"
         }
       ],
       "status": 308,
       "headers": {
-        "Location": "https://spontanik.co.za/$1"
+        "Location": "https://www.mmmunch.com/$1"
       }
     },
     {
@@ -26,25 +26,12 @@
       "has": [
         {
           "type": "host",
-          "value": "^(tommy|merles)\\.spontanik\\.co\\.za$"
+          "value": "^tommy\\.spontanik\\.co\\.za$"
         }
       ],
-      "status": 307,
+      "status": 308,
       "headers": {
-        "Location": "https://spontanik.co.za/"
-      }
-    },
-    {
-      "src": "/(?!coming-soon\\.html$)[^/]+\\.html",
-      "has": [
-        {
-          "type": "host",
-          "value": "^spontanik\\.co\\.za$"
-        }
-      ],
-      "status": 307,
-      "headers": {
-        "Location": "https://spontanik.co.za/"
+        "Location": "https://tommy.mmmunch.com/$1"
       }
     },
     {
@@ -52,12 +39,77 @@
       "has": [
         {
           "type": "host",
-          "value": "(www\\.)?merles\\.co\\.za"
+          "value": "^merles\\.spontanik\\.co\\.za$"
         }
       ],
       "status": 308,
       "headers": {
-        "Location": "https://merles.spontanik.co.za/$1"
+        "Location": "https://merles.mmmunch.com/$1"
+      }
+    },
+    {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "^admin\\.spontanik\\.co\\.za$"
+        }
+      ],
+      "status": 308,
+      "headers": {
+        "Location": "https://admin.mmmunch.com/$1"
+      }
+    },
+    {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(www\\.)?merles\\.co\\.za$"
+        }
+      ],
+      "status": 308,
+      "headers": {
+        "Location": "https://merles.mmmunch.com/$1"
+      }
+    },
+    {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "^mmmunch\\.com$"
+        }
+      ],
+      "status": 308,
+      "headers": {
+        "Location": "https://www.mmmunch.com/$1"
+      }
+    },
+    {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "^(tommy|merles)\\.mmmunch\\.com$"
+        }
+      ],
+      "status": 307,
+      "headers": {
+        "Location": "https://www.mmmunch.com/"
+      }
+    },
+    {
+      "src": "/(?!(?:coming-soon|privacy)\\.html$)[^/]+\\.html",
+      "has": [
+        {
+          "type": "host",
+          "value": "^www\\.mmmunch\\.com$"
+        }
+      ],
+      "status": 307,
+      "headers": {
+        "Location": "https://www.mmmunch.com/"
       }
     },
     {
@@ -65,12 +117,12 @@
       "has": [
         {
           "type": "host",
-          "value": "tommy\\.spontanik\\.co\\.za"
+          "value": "^tommy\\.mmmunch\\.com$"
         }
       ],
       "status": 308,
       "headers": {
-        "Location": "https://tommy.spontanik.co.za/"
+        "Location": "https://tommy.mmmunch.com/"
       }
     },
     {
@@ -78,12 +130,12 @@
       "has": [
         {
           "type": "host",
-          "value": "merles\\.spontanik\\.co\\.za"
+          "value": "^merles\\.mmmunch\\.com$"
         }
       ],
       "status": 308,
       "headers": {
-        "Location": "https://merles.spontanik.co.za/"
+        "Location": "https://merles.mmmunch.com/"
       }
     },
     {
@@ -91,12 +143,12 @@
       "has": [
         {
           "type": "host",
-          "value": "^(merles\\.)?spontanik\\.co\\.za$"
+          "value": "^(www|merles)\\.mmmunch\\.com$"
         }
       ],
       "status": 308,
       "headers": {
-        "Location": "https://tommy.spontanik.co.za/"
+        "Location": "https://tommy.mmmunch.com/"
       }
     },
     {
@@ -104,12 +156,12 @@
       "has": [
         {
           "type": "host",
-          "value": "^(tommy\\.)?spontanik\\.co\\.za$"
+          "value": "^(www|tommy)\\.mmmunch\\.com$"
         }
       ],
       "status": 308,
       "headers": {
-        "Location": "https://merles.spontanik.co.za/"
+        "Location": "https://merles.mmmunch.com/"
       }
     },
     {
@@ -117,7 +169,7 @@
       "has": [
         {
           "type": "host",
-          "value": "admin\\.spontanik\\.co\\.za"
+          "value": "^admin\\.mmmunch\\.com$"
         }
       ],
       "dest": "/admin/kitchen.html"
@@ -127,12 +179,12 @@
       "has": [
         {
           "type": "host",
-          "value": "(tommy\\.|merles\\.)?spontanik\\.co\\.za"
+          "value": "^(www|tommy|merles)\\.mmmunch\\.com$"
         }
       ],
       "status": 308,
       "headers": {
-        "Location": "https://admin.spontanik.co.za/"
+        "Location": "https://admin.mmmunch.com/"
       }
     },
     {
@@ -140,12 +192,12 @@
       "has": [
         {
           "type": "host",
-          "value": "^(tommy|merles)\\.spontanik\\.co\\.za$"
+          "value": "^(tommy|merles)\\.mmmunch\\.com$"
         }
       ],
       "status": 308,
       "headers": {
-        "Location": "https://spontanik.co.za/"
+        "Location": "https://www.mmmunch.com/"
       }
     },
     {
@@ -153,7 +205,7 @@
       "has": [
         {
           "type": "host",
-          "value": "tommy\\.spontanik\\.co\\.za"
+          "value": "^tommy\\.mmmunch\\.com$"
         }
       ],
       "dest": "/tommy-sugo.html"
@@ -163,7 +215,7 @@
       "has": [
         {
           "type": "host",
-          "value": "merles\\.spontanik\\.co\\.za"
+          "value": "^merles\\.mmmunch\\.com$"
         }
       ],
       "dest": "/merles-schnitz.html"
@@ -173,7 +225,7 @@
       "has": [
         {
           "type": "host",
-          "value": "admin\\.spontanik\\.co\\.za"
+          "value": "^admin\\.mmmunch\\.com$"
         }
       ],
       "dest": "/admin/index.html"
@@ -183,7 +235,7 @@
       "has": [
         {
           "type": "host",
-          "value": "spontanik\\.co\\.za"
+          "value": "^www\\.mmmunch\\.com$"
         }
       ],
       "dest": "/coming-soon.html"
