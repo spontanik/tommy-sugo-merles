@@ -65,7 +65,7 @@
       "has": [
         {
           "type": "host",
-          "value": "^(www\\.)?merles\\.co\\.za$"
+          "value": "^(www\\.)?(merles\\.co\\.za|merleschnitz\\.co\\.za|merlesschnitz\\.co\\.za|merleschnitz\\.com|merlesschnitzel\\.com)$"
         }
       ],
       "status": 308,

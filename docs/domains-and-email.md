@@ -10,7 +10,7 @@ Where everything lives (moved to mmmunch.com in December 2026, see "Moving to mm
 | `merles.mmmunch.com` | Merle's (`merles-schnitz.html`) |
 | `admin.mmmunch.com` | Housemates, the admin (`admin/index.html`), and the kitchen screen (`/kitchen`) |
 | `spontanik.co.za`, `www.`, `tommy.`, `merles.`, `admin.` | Forward to the same page on mmmunch.com |
-| `merles.co.za` | Later: forwards to `merles.mmmunch.com` |
+| `merles.co.za`, `merleschnitz.co.za`, `merlesschnitz.co.za`, `merleschnitz.com`, `merlesschnitzel.com` (and `www.` of each) | Forward to the same page on `merles.mmmunch.com` |
 | `tommysugofood.co.za` | Later: Tommy Sugo's emails could come from here. It's still the Shopify store |
 
 The admin moved too. Uber Eats and Xero send the admin back after signing in, to the address set in their developer
@@ -30,7 +30,7 @@ rewrite can't make `/` show `tommy-sugo.html` while `index.html` exists. Routes 
 
 Who holds what:
 
-- `mmmunch.com`, `spontanik.co.za` and `merles.co.za`: GoDaddy.
+- `mmmunch.com`, `spontanik.co.za` and the five Merle's domains: GoDaddy.
 - `tommysugofood.co.za`: domains.co.za.
 
 ## Moving to mmmunch.com
@@ -174,16 +174,14 @@ Supabase → **Authentication → Emails → SMTP Settings** → Enable custom S
 
 Until this is set, only the Supabase project's team members receive account emails.
 
-## Later: forward merles.co.za
+## The Merle's domains
 
-1. Vercel → Settings → Domains: add `merles.co.za` and `www.merles.co.za`.
-2. GoDaddy → merles.co.za → DNS: replace the parked `@` A records and the `www` CNAME with
-   the values Vercel shows (usually **A `@` → `76.76.21.21`** and **CNAME `www` → `cname.vercel-dns.com`**). Leave the
-   Resend records alone.
-
-`vercel.json` already sends both to `merles.mmmunch.com`.
+`merles.co.za`, `merleschnitz.co.za`, `merlesschnitz.co.za`, `merleschnitz.com` and `merlesschnitzel.com` are each added
+in Vercel (with `www.`), and point there from GoDaddy: **A `@`** to the two addresses Vercel shows and **CNAME `www`** to
+its `vercel-dns` name. One route in `vercel.json` forwards them all to the same page on `merles.mmmunch.com`. To add
+another, add it to that route's host pattern and do the same in Vercel and GoDaddy.
 
 ## Later: tommysugofood.co.za
 
-It still points at Shopify. When the store moves, do the same as merles.co.za at domains.co.za, and add its two lines to
-`vercel.json` (copy the `merles.co.za` route and change both names).
+It still points at Shopify. When the store moves, do the same as the Merle's domains at domains.co.za, and add a route
+to `vercel.json` (copy the Merle's one and change the names).
