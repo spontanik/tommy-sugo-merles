@@ -5,8 +5,8 @@
      - its add buttons and the steppers on its products are hidden: everything else, prices included, stays
        (html[data-closed~="brand"] … [data-brand="brand"] in the styles below; a brand page's body carries data-brand,
        and on the combined Shop each product does)
-     - a banner at the top says it's closed, with the brand's own line ("Oh crust!", "Oh schnitz!"), and when it opens
-       again
+     - a banner above the menu (in the page's [data-closed-banner], so only there) says it's closed, with the brand's
+       own line ("Oh crust!", "Oh schnitz!"), and when it opens again
    [data-hours="brand"] shows the brand's weekly hours, once they're set.
    window.Ordering.closedMessage(brands) is what the checkout says for an order holding those brands (null when they're
    all open). The order-create function checks again, so a page left open can't order from a closed brand.
@@ -36,9 +36,10 @@
     ".ordering-closed p{margin:0}" +
     ".ordering-closed .oc-head{font-family:var(--poster,Impact),sans-serif;font-size:clamp(20px,3vw,28px);line-height:1.15;letter-spacing:.02em;text-transform:uppercase}" +
     ".ordering-closed .oc-head + p{margin-top:4px}" +
-    'body[data-brand="tommy"] .ordering-closed{background:#f2f2f2;color:#000;border-bottom:4px solid #ec1c24}' +
+    'body[data-brand="tommy"] .ordering-closed{background:#f2f2f2;color:#000;border-block:4px solid #ec1c24}' +
     'body[data-brand="tommy"] .ordering-closed .oc-head{color:#ec1c24}' +
-    'body[data-brand="merles"] .ordering-closed{background:#fff;color:#000;border-bottom:3px solid #000}';
+    'body[data-brand="merles"] .ordering-closed{background:#fff;color:#000;border-block:3px solid #000}' +
+    ".ordering-closed{padding-block:20px}";
   document.head.appendChild(style);
 
   // "today at 11:00", "tomorrow at 11:00", "on Friday at 11:00", in South African time (as the backend's whenOpens).
@@ -94,14 +95,13 @@
       };
     });
     var banner = document.querySelector(".ordering-closed");
-    if (lines.length) {
+    var slot = document.querySelector("[data-closed-banner]"); // above the menu; a page without one shows no banner
+    if (lines.length && slot) {
       if (!banner) {
         banner = document.createElement("div");
         banner.className = "ordering-closed";
         banner.setAttribute("role", "status");
-        // In the header, which stays at the top while the page scrolls.
-        var header = document.querySelector("header.site, header.bar");
-        if (header) header.insertBefore(banner, header.firstChild); else document.body.insertBefore(banner, document.body.firstChild);
+        slot.appendChild(banner);
       }
       banner.textContent = "";
       lines.forEach(function (l) {
