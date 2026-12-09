@@ -23,6 +23,8 @@
   var cfg = window.CATALOG_CONFIG.brands[brand];
   var sections = { menu: cfg.menu, shop: cfg.shop };
   var gone = {}; // section keys that are hidden or deleted, or have nothing on show
+  // The menu as cards, as on Uber Eats (see cardStyles). ?menu=list shows the printed-menu layout it replaced.
+  var cards = !/[?&]menu=list\b/.test(location.search);
   var order = null; // each kind's live section keys, in the admin's order. Null if the sections table can't be read.
 
   var style = document.createElement("style");
@@ -61,6 +63,50 @@
     ".order-count{font-weight:700;font-size:14px}" +
     ".order-opt[data-product].has-qty .order-add,.order-opt[data-product]:not(.has-qty) .stepper{display:none}";
   document.head.appendChild(style);
+
+  // Each menu item as a card, as on Uber Eats. The name, price and two lines of
+  // description on the left, the photo filling the tile's right side to its edge, and a round + on the photo's corner.
+  function cardStyles() {
+    var line = brand === "tommy" ? "2px solid var(--rule)" : "5px solid var(--ink)";
+    var ring = brand === "tommy" ? "2px solid #000" : "3px solid #000"; // round the + and its counter, on the photo
+    var clamp = "display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;";
+    return "" +
+      ".mcard{position:relative;display:grid;grid-template-columns:minmax(0,1fr);min-height:104px;box-sizing:border-box;overflow:hidden;" +
+        "border:" + line + ";background:var(--surface-print,#fff);color:var(--ink)}" +
+      ".mcard.has-photo{grid-template-columns:minmax(0,1fr) clamp(116px,40%,176px);min-height:144px}" +
+      "" +
+      // Sections one under another across the full width, instead of the printed menu's columns. Each section's
+      // tiles sit side by side, as many to a row as fit.
+      "[data-section-flow]{display:flex!important;flex-direction:column;align-items:stretch;gap:0}" +
+      "[data-section-flow] > .col:not([hidden]){display:contents}" +
+      ".cols > .col::before,.pizza-cols > div::before{display:none!important}" +
+      "[data-section-flow] [data-section]{margin-top:0}" +
+      "[data-menu-items]{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));" +
+        "gap:16px;margin:16px 0 48px}" +
+      ".mcard-words{display:flex;flex-direction:column;gap:6px;min-width:0;padding:16px}" +
+      ".mcard:not(.has-photo) .mcard-words{padding-right:72px}" +
+      ".mcard-name{font-size:18px;font-weight:700;line-height:1.25;" + clamp + "-webkit-line-clamp:2}" +
+      ".mcard-price{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}" +
+      ".mcard-desc{margin:0;font-size:14px;line-height:1.4;opacity:.72;" + clamp + "-webkit-line-clamp:2}" +
+      ".mcard-photo{position:relative;background:#f4f4f2;overflow:hidden}" +
+      ".mcard-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}" +
+      // Drinks are product shots on white: shown whole, with room around them, instead of cropped to the edges.
+      ".mcard-photo.fit{background:var(--surface-print,#fff)}" +
+      ".mcard-photo.fit img{inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);object-fit:contain}" +
+      ".mcard-add{position:absolute;right:10px;bottom:10px}" +
+      ".mcard-add .order-opts{margin:0}" +
+      ".mcard-add .order-opt{position:relative}" +
+      ".mcard-add .pill.order-add.plus{width:40px;height:40px;min-height:40px;padding:0;border:" + ring + ";border-radius:50%;" +
+        "background:#fff;color:#000;font-size:24px;box-shadow:0 2px 8px rgba(0,0,0,.28)}" +
+      ".mcard-add .stepper{border:" + ring + ";border-radius:999px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.28)}" +
+      ".mcard-add .stepper button{width:38px;height:38px;color:#000;border-radius:50%}" +
+      ".mcard-add .stepper output{color:#000;min-width:24px;font-size:17px}" +
+      ".mcard-add .order-count{position:absolute;bottom:100%;right:0;margin-bottom:6px;padding:2px 8px;border-radius:999px;" +
+        "background:#000;color:#fff;font-size:12px;white-space:nowrap}" +
+      ".mcard-add .order-count:empty{display:none}" +
+      "@media (max-width:400px){.mcard.has-photo{grid-template-columns:minmax(0,1fr) 40%;min-height:124px}" +
+        ".mcard-words{padding:12px}.mcard-name{font-size:16px}.mcard-desc{font-size:13px}}";
+  }
 
   function get(table) {
     var q = conf.url.replace(/\/$/, "") + "/rest/v1/" + table +
@@ -174,7 +220,36 @@
     return wrap;
   }
 
+  function menuCard(it) {
+    var card = el("div", "mcard" + (it.image_url ? " has-photo" : ""));
+    var words = el("div", "mcard-words");
+    words.appendChild(el("div", "mcard-name", it.name));
+    var sizes = (it.yoco_options || []).filter(function (v) { return v.label && money(v.price); });
+    words.appendChild(el("div", "mcard-price", sizes.length > 1
+      ? sizes.map(function (v) { return v.label + " " + money(v.price); }).join(" · ")
+      : money(it.price) || ""));
+    if (it.description && it.description.trim()) words.appendChild(el("p", "mcard-desc", it.description.trim()));
+    card.appendChild(words);
+    var spot = card;
+    if (it.image_url) {
+      spot = el("div", "mcard-photo" + (/drink/.test(it.section || "") ? " fit" : ""));
+      spot.appendChild(img(it.image_url, null, it.name));
+      card.appendChild(spot);
+    }
+    var order = orderControls(it);
+    if (order) {
+      // A button that opens the choices is a plain + too: the price is already on the card.
+      var choose = order.querySelector("[data-configure]");
+      if (choose) { choose.textContent = "+"; choose.classList.add("plus"); }
+      var add = el("div", "mcard-add");
+      add.appendChild(order);
+      spot.appendChild(add);
+    }
+    return card;
+  }
+
   function menuItem(it, kind) {
+    if (cards) return menuCard(it);
     var words = menuWords(it, kind);
     // Both brands: the price and + at the right of any item with words under its name or a + to order it. A bare
     // one-line row (a drink with no description, say) keeps its price where it is.
@@ -514,6 +589,8 @@
     getOptional("sections?select=*&brand=eq." + brand + "&order=sort_order.asc")
   ]).then(function (res) {
     applySections(res[2], res[3]);
+    // Only once the live menu is here: the built-in menu, shown if it can't be read, keeps the printed layout.
+    if (cards) { var cs = document.createElement("style"); cs.textContent = cardStyles(); document.head.appendChild(cs); }
     drawMenu(res[0]);
     drawExtras(res[0]);
     drawShop(res[1]);
