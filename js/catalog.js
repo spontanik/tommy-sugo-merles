@@ -176,8 +176,9 @@
 
   function menuItem(it, kind) {
     var words = menuWords(it, kind);
-    // Tommy Sugo's items without a photo keep their button below the words, on the left.
-    if (it.image_url || (brand !== "tommy" && words.classList.contains("item"))) words = priceAtRight(words);
+    // Both brands: the price and + at the right of any item with words under its name or a + to order it. A bare
+    // one-line row (a drink with no description, say) keeps its price where it is.
+    if (it.image_url || words.classList.contains("item") || (words.classList.contains("pz") && words.querySelector(".desc, .order-opts"))) words = priceAtRight(words);
     if (!it.image_url) return words;
     var box = el("div", "with-photo");
     box.appendChild(img(it.image_url, "item-thumb", it.name));
