@@ -78,8 +78,8 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--sauce); cursor: 
     </label>
     <label>Version
       <select id="version">
-        <option value="1" selected>1: trucks → logos</option>
-        <option value="2">2: mmmunch.com</option>
+        <option value="2" selected>2: mmmunch.com (default)</option>
+        <option value="1">1: trucks → logos</option>
       </select>
     </label>
     <label>Screen
@@ -197,9 +197,9 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--sauce); cursor: 
   });
 
   // Load the landing page fresh each time (the r= number), so the frame never runs an old copy the browser kept.
-  function load() { frame.src = "index.html?intro=preview" + (document.getElementById("version").value === "2" ? "&version=2" : "") + "&w=" + W + "&r=" + Date.now(); }
-  // ?version=2 opens on version 2.
-  if (/[?&]version=2(&|$)/.test(location.search)) document.getElementById("version").value = "2";
+  function load() { frame.src = "index.html?intro=preview" + (document.getElementById("version").value === "1" ? "&version=1" : "") + "&w=" + W + "&r=" + Date.now(); }
+  // Version 2 is the default; ?version=1 opens on version 1.
+  if (/[?&]version=1(&|$)/.test(location.search)) document.getElementById("version").value = "1";
   load();
   fit();
 })();

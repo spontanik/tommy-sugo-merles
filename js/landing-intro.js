@@ -61,7 +61,7 @@
     door: [9550, 10150],      // and its door swings open
     end: 10750
   };
-  // Version 2 (?version=2): once Tommy and Merle are up at their counters, the MM out of TOMMY SUGO on Tommy's truck
+  // Version 2, the default (?version=1 plays version 1 instead): once Tommy and Merle are up at their counters, the MM out of TOMMY SUGO on Tommy's truck
   // and the M out of MERLE'S on the Kombi light up red, pop out and fly up to meet in the middle: MMM. They chew twice,
   // mmm; four dots pop in and MUNCH stamps down beside them, mmm.... munch; then MUNCH slides back, its M swallowed by
   // the third M, to MMMUNCH, and .com and a red line come in under it: mmmunch.com. (After mmmunch.html.) Then the
@@ -69,7 +69,7 @@
   // (black, or paper on Tommy's black half), with .com staying red. It holds, then flies into the top-left corner of the grey banner, where it stays as the logo, as the letters go back onto
   // the trucks; and the rest plays as in version 1, from the faces turning to each other on: everything from there is
   // WORD_SHIFT later.
-  var V2 = /[?&]version=2(&|$)/.test(location.search);
+  var V2 = !/[?&]version=1(&|$)/.test(location.search);
   if (V2) root.classList.add("mmm");
   var WORD_SHIFT = 8000;
   if (V2) {
