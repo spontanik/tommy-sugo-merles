@@ -220,8 +220,20 @@
     return wrap;
   }
 
+  // Tommy Sugo's pizza drawings from the brand guide, shown on a pizza's card while it has no photo of its own. Kept out
+  // of image_url on purpose: that one goes to Uber Eats, which wants a photo.
+  var PIZZA_DRAWINGS = ["margherita", "veggie", "shroom", "salami", "chorizo", "hawaiian", "brekkie", "fab", "tasty-wastie",
+    "franschhoek", "cha-cha-cha", "pod", "california", "mexican"];
+  function drawingFor(it) {
+    if (brand !== "tommy" || !/^pizza-/.test(it.section || "")) return null;
+    var slug = String(it.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return PIZZA_DRAWINGS.indexOf(slug) < 0 ? null : "illustrations/pizza-" + slug + ".svg";
+  }
+
   function menuCard(it) {
-    var card = el("div", "mcard" + (it.image_url ? " has-photo" : ""));
+    var drawing = it.image_url ? null : drawingFor(it);
+    var pic = it.image_url || drawing;
+    var card = el("div", "mcard" + (pic ? " has-photo" : ""));
     var words = el("div", "mcard-words");
     words.appendChild(el("div", "mcard-name", it.name));
     var sizes = (it.yoco_options || []).filter(function (v) { return v.label && money(v.price); });
@@ -231,9 +243,10 @@
     if (it.description && it.description.trim()) words.appendChild(el("p", "mcard-desc", it.description.trim()));
     card.appendChild(words);
     var spot = card;
-    if (it.image_url) {
-      spot = el("div", "mcard-photo" + (/drink/.test(it.section || "") ? " fit" : ""));
-      spot.appendChild(img(it.image_url, null, it.name));
+    if (pic) {
+      // Drinks and drawings are shown whole, with room around them.
+      spot = el("div", "mcard-photo" + (drawing || /drink/.test(it.section || "") ? " fit" : ""));
+      spot.appendChild(img(pic, null, drawing ? "" : it.name));
       card.appendChild(spot);
     }
     var order = orderControls(it);
