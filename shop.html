@@ -53,6 +53,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .bar nav a { color: var(--paper); text-decoration: none; font-family: var(--poster); font-size: 15px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; min-height: 44px; display: inline-flex; align-items: center; }
 .bar nav a:hover, .bar nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .bar nav a.cart-link { background: var(--sauce); color: var(--black); padding: 0 16px; text-decoration: none; }
+/* Your order only shows once something is in the order. */
+.bar nav a.cart-link[hidden] { display: none; }
 /* The header matches the events and gallery pages': the same width and the same Enquire button, so nothing moves
    between them. */
 .bar { line-height: 1.55; }
@@ -187,7 +189,7 @@ footer .wrap { flex-direction: column; align-items: center; justify-content: cen
       <a href="tommy-sugo.html" data-site="tommy" class="hide-sm">Tommy Sugo</a>
       <a href="merles-schnitz.html" data-site="merles" class="hide-sm">Merle's</a>
       <a class="btn hide-sm" href="events.html#enquire" data-site="events" data-site-hash="#enquire">Enquire</a>
-      <a class="cart-link" href="#cart" id="cart-link">Your order</a>
+      <a class="cart-link" href="#cart" id="cart-link" hidden>Your order</a>
     </nav>
   </div>
 </header>
@@ -340,7 +342,11 @@ footer .wrap { flex-direction: column; align-items: center; justify-content: cen
   ];
 
   // The header's "Your order" link shows how many are in it (order.js calls this as it does the brand pages' cart icon).
-  window.NavIcons = { cart: function (n) { document.getElementById("cart-link").textContent = n ? "Your order (" + n + ")" : "Your order"; } };
+  window.NavIcons = { cart: function (n) {
+    var link = document.getElementById("cart-link");
+    link.textContent = "Your order (" + n + ")";
+    link.hidden = !n;
+  } };
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
