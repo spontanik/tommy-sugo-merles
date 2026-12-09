@@ -6,10 +6,10 @@ import type { PayfastMode } from "./payfast.ts";
 // Each brand's site, where its order links and Yoco Checkout return. Only deploy the order functions with these once
 // the subdomains are live: until then, orders would link to addresses that don't open.
 const SITE_URLS: Record<string, string> = {
-  tommy: "https://tommy.spontanik.co.za",
-  merles: "https://merles.spontanik.co.za",
+  tommy: "https://tommy.mmmunch.com",
+  merles: "https://merles.mmmunch.com",
 };
-export const siteUrl = (brand: string) => SITE_URLS[brand] ?? "https://spontanik.co.za";
+export const siteUrl = (brand: string) => SITE_URLS[brand] ?? "https://www.mmmunch.com";
 
 // Both brands take payments, receive the payment webhook and send order emails through Tommy Sugo's setup (Merle's
 // sells through Tommy Sugo's Yoco and PayFast accounts). An order holding both brands is filed under that account's brand.

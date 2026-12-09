@@ -8,7 +8,7 @@ the page if Supabase isn't configured or can't be reached.
 
 | Path | What it is |
 | --- | --- |
-| `js/sites.js` | Where each site lives (spontanik.co.za and its subdomains), and the links between them |
+| `js/sites.js` | Where each site lives (mmmunch.com and its subdomains), and the links between them |
 | `vercel.json`, `.vercelignore` | Vercel: which page each address serves, and what's left out of the deployment |
 | `docs/domains-and-email.md` | Setting up the domains, Vercel, and email from the brand domains |
 | `admin/index.html` | Housemates: sign in, pick a brand, or Both brands for what they share (see below) |
@@ -16,9 +16,9 @@ the page if Supabase isn't configured or can't be reached.
 | `js/catalog-config.js` | The fallback list of sections and price columns, used if the `brands` and `sections` tables can't be read, plus the price column labels |
 | `js/catalog.js` | Loads live items into the public pages, with Add buttons on orderable menu items |
 | `index.html` | The landing page: the two brand doors, then Events, Trucks & Catering and The Shop |
-| `events.html` | Events, Trucks & Catering for both brands (spontanik.co.za/events.html), with the enquiry form. Photos in `images/events/` (sources in `SOURCES.txt`) |
-| `shop.html` | The combined Shop (spontanik.co.za/shop.html): both brands' shop items in one order |
-| `js/cart.js` | The order itself, kept in cookies on spontanik.co.za so one order follows the customer across the brand sites and the Shop |
+| `events.html` | Events, Trucks & Catering for both brands (www.mmmunch.com/events.html), with the enquiry form. Photos in `images/events/` (sources in `SOURCES.txt`) |
+| `shop.html` | The combined Shop (www.mmmunch.com/shop.html): both brands' shop items in one order |
+| `js/cart.js` | The order itself, kept in cookies on mmmunch.com so one order follows the customer across the brand sites and the Shop |
 | `js/order.js` | The cart and checkout rules on the brand pages and the Shop (`window.ORDER_COPY` in each page holds its wording) |
 | `js/account.js` | Customer accounts and the orders kept on this device, shared by the checkout, `order.html` and `account.html` |
 | `account.html` | Your Orders: sign in or create an account, current and previous orders, profile and specials |
@@ -39,19 +39,22 @@ the page if Supabase isn't configured or can't be reached.
 2. Put the project URL and publishable key in `js/supabase-config.js`.
 3. **Authentication → Sign In / Providers**: turn off "Allow new users to sign up". (Even if left on, only people in
    the `admins` table can change anything.)
-4. **Authentication → URL Configuration**: set the Site URL to the admin page, `https://admin.spontanik.co.za/`, so
+4. **Authentication → URL Configuration**: set the Site URL to the admin page, `https://admin.mmmunch.com/`, so
    invite and password-reset emails land there, and add each site to Redirect URLs (see
    [docs/domains-and-email.md](docs/domains-and-email.md)).
 
 The live project is `tommy-sugo-merles` (ref `awazfdglfhmkejrctnkz`) in the Housemates Supabase organisation. The site
-is published from `main` of `spontanik/tommy-sugo-merles`: push to `main` and it redeploys. Vercel serves it at
-`spontanik.co.za`, `tommy.`, `merles.` and `admin.` (see [docs/domains-and-email.md](docs/domains-and-email.md)), and
+is published from `main` of `spontanik/tommy-sugo-merles`: push to `main` and it redeploys. Vercel serves the public
+sites at `www.mmmunch.com`, `tommy.mmmunch.com` and `merles.mmmunch.com`, and the admin and kitchen screen at
+`admin.mmmunch.com` (see [docs/domains-and-email.md](docs/domains-and-email.md)). The old `spontanik.co.za` addresses
+forward to the same page on mmmunch.com, so links in emails already sent still work.
 GitHub Pages still serves the old `spontanik.github.io/tommy-sugo-merles` address, which early order emails link to.
 
 **Until launch** the sites are closed: `vercel.json` sends visitors on `tommy.`, `merles.` and every page of
-`spontanik.co.za` to the coming-soon page. The pages are still served at `admin.spontanik.co.za` (for example
+`www.mmmunch.com` to the coming-soon page. The pages are still served at `admin.mmmunch.com` (for example
 `/merles-schnitz.html`), which is what View site in the admin opens. They aren't behind the admin login, only unlisted. To
-launch, remove the two 307 redirects in `vercel.json` and set `CLOSED` to `false` in `js/sites.js`.
+launch, remove the two 307 redirects and the route that serves `coming-soon.html` at `www.mmmunch.com/` in `vercel.json`,
+and set `CLOSED` to `false` in `js/sites.js`.
 
 ## The admin (Housemates)
 
@@ -129,7 +132,7 @@ To remove someone: `delete from public.admins where user_id = (select id from au
 
 ## Ordering
 
-**One order across both brands.** The order lives in `js/cart.js`, in cookies set for the whole spontanik.co.za domain
+**One order across both brands.** The order lives in `js/cart.js`, in cookies set for the whole mmmunch.com domain
 (browser storage is per address, cookies can be shared), so a customer can add Tommy Sugo pizza on tommy., Merle's schnitz
 on merles. and frozen items on the combined Shop, and check out once on any of them. Each line keeps its brand, and
 with both brands in the order the cart names them ("Merle's · Schnitz and Chips"). Everything is collected from the one

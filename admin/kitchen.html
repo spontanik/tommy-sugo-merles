@@ -279,7 +279,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   var PREPS = [10, 15, 20, 30, 45, 60];
   // The keys are the kitchen function's DECLINE_REASONS.
   var DECLINE = [["item", "An item is finished"], ["busy", "Too busy"], ["closed", "Kitchen is closed"], ["customer", "Customer asked to cancel"]];
-  // Admin is the page beside this one: / on admin.spontanik.co.za, index.html in a local copy.
+  // Admin is the page beside this one: / on admin.mmmunch.com, index.html in a local copy.
   var ADMIN_URL = /\/admin\//.test(location.pathname) ? "index.html" : "/";
 
   var state = { gone: {}, changed: {}, user: null, isAdmin: false, orders: [], seen: null, sig: "", codes: {}, timer: null, lastOk: null, started: false,

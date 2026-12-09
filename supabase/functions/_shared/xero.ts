@@ -8,7 +8,7 @@ import { type XeroItem, xeroItemRow } from "./menu-check.ts";
 // The secrets sit on the paying account's row.
 export const XERO_ACCOUNT = accountOf("tommy");
 // Where Xero sends the admin back after they allow access. It must be listed exactly like this in the Xero app.
-export const XERO_REDIRECT = "https://admin.spontanik.co.za/";
+export const XERO_REDIRECT = "https://admin.mmmunch.com/";
 // Read-only: items and accounts. Writing items later needs "accounting.settings" and a new sign-in.
 export const XERO_SCOPES = "offline_access accounting.settings.read";
 

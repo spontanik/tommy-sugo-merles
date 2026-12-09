@@ -505,7 +505,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   var db = window.supabase.createClient(conf.url, conf.key);
 
   var STORE_KEY = "housemates-admin";
-  // The kitchen screen: /kitchen on admin.spontanik.co.za, kitchen.html beside this page anywhere else (a local copy).
+  // The kitchen screen: /kitchen on admin.mmmunch.com, kitchen.html beside this page anywhere else (a local copy).
   var KITCHEN_URL = /\/admin\//.test(location.pathname) ? "kitchen.html" : "/kitchen";
   var PAGE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/; // same check as brands.page
   var PRICE_TEXT = {
@@ -781,7 +781,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       id.appendChild(h("div", { class: "name", text: info.label }));
     }
     var hash = state.view === "menu" || state.view === "shop" ? "#" + state.view : "";
-    // Once the sites are open, each brand has its own subdomain on spontanik.co.za and the page set in Settings only
+    // Once the sites are open, each brand has its own subdomain on mmmunch.com and the page set in Settings only
     // matters elsewhere. Until then (CLOSED in js/sites.js) the brand's page opens on the admin address.
     $("view-site").hidden = isShared() && state.view !== "events" && state.view !== "gallery";
     $("view-site").href = state.view === "events" ? window.Sites.url("events", "#circuit")

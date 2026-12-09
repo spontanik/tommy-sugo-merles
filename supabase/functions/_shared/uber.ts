@@ -8,7 +8,7 @@ import { DECLINE_REASONS, itemCodes, readOrder, stateOf } from "./uber-order.ts"
 import { readConnection, readPrepMinutes, readStatus, type StoreConnection, type StoreStatus } from "./uber-store.ts";
 
 // Where Uber sends the store owner back after they allow access. It must be listed exactly like this in the Uber app.
-export const UBER_REDIRECT = "https://admin.spontanik.co.za/";
+export const UBER_REDIRECT = "https://admin.mmmunch.com/";
 const SCOPES = "eats.store eats.order eats.store.orders.read";
 const PAUSE_SCOPE = "eats.store.status.write";
 const MERCHANT_SCOPE = "eats.pos_provisioning";
