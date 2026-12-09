@@ -175,6 +175,10 @@ Supabase → **Authentication → Emails → SMTP Settings** → Enable custom S
 
 Until this is set, only the Supabase project's team members receive account emails.
 
+**Set up on 2026-12-09:** sender `Tommy Sugo & Merle's <hello@mmmunch.com>` (hello@ is an alias of the tommy@ inbox, so
+replies arrive there), through Resend with the key **mmmunch-accounts** (sending access, mmmunch.com only). The email
+wording is still Supabase's default (Authentication → Emails → Templates).
+
 ## The Merle's domains
 
 `merles.co.za`, `merleschnitz.co.za`, `merlesschnitz.co.za`, `merleschnitz.com` and `merlesschnitzel.com` are each added
@@ -205,8 +209,13 @@ emails), or as groups; an address that doesn't exist bounces.
 
 The website's forms (the enquiry on the Events page, and the "vote for your town / suburb" forms on the Events, Tommy
 Sugo and Merle's pages) are sent by `js/site-form.js` to the `site-message` function, which emails them to
-tommy@mmmunch.com through Tommy Sugo's order-email setup (Resend), with the visitor's address as Reply-To. The address is
-`TO` in `supabase/functions/site-message/index.ts`. Deploy it with `--no-verify-jwt`.
+tommy@mmmunch.com through Tommy Sugo's order-email setup (Resend), with the visitor's address as Reply-To. Deploy it with
+`--no-verify-jwt`.
+
+Each paid website order is emailed there too ("New Tommy Sugo order #1042: name, total"), as well as the customer's
+confirmation: `sendNewOrderNotice` in `_shared/orders.ts`, called by `yoco-payment-webhook` and `payfast-notify`. It
+leaves out the collection code, which staff never see, and marks test payments [TEST]. Both use `STAFF_INBOX` in
+`_shared/orders.ts`; change it there and deploy `site-message`, `yoco-payment-webhook` and `payfast-notify`.
 
 Each of those domains has Google's MX record (`smtp.google.com`, or the five `aspmx` ones on mmmunch.com),
 `v=spf1 include:_spf.google.com ~all`, and a DKIM key at `google._domainkey` (Admin → Apps → Google Workspace → Gmail →

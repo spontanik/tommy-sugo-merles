@@ -3,9 +3,8 @@
 // to email anyone else, and the visitor's address is only the Reply-To. Sent through Tommy Sugo's order-email setup
 // (Resend, mmmunch admin → Tommy Sugo → Settings → Order Emails).
 import { adminClient } from "../_shared/yoco.ts";
-import { CORS, reply, sendEmail } from "../_shared/orders.ts";
+import { CORS, reply, sendEmail, STAFF_INBOX } from "../_shared/orders.ts";
 
-const TO = "tommy@mmmunch.com"; // the Google Workspace inbox (tommy@spontanik.co.za)
 const EMAIL = /^[^\s@<>",]+@[^\s@<>",]+\.[^\s@<>",]+$/;
 
 const escapeHtml = (text: string) =>
@@ -43,7 +42,7 @@ Deno.serve(async (req) => {
   const rows = form.fields.filter(([key]) => f[key]);
   try {
     await sendEmail(adminClient(), "tommy", {
-      to: TO,
+      to: STAFF_INBOX,
       reply_to: f.email,
       subject: form.subject(f),
       text: rows.map(([key, label]) => `${label}: ${f[key]}`).join("\n"),
