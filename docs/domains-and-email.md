@@ -8,7 +8,7 @@ Where everything lives (moved to mmmunch.com in December 2026, see "Moving to mm
 | `mmmunch.com` | Forwards to `www.mmmunch.com` |
 | `tommy.mmmunch.com` | Tommy Sugo (`tommy-sugo.html`) |
 | `merles.mmmunch.com` | Merle's (`merles-schnitz.html`) |
-| `admin.mmmunch.com` | Housemates, the admin (`admin/index.html`), and the kitchen screen (`/kitchen`) |
+| `admin.mmmunch.com` | mmmunch admin, the admin (`admin/index.html`), and the kitchen screen (`/kitchen`) |
 | `spontanik.co.za`, `www.`, `tommy.`, `merles.`, `admin.` | Forward to the same page on mmmunch.com |
 | `merles.co.za`, `merleschnitz.co.za`, `merlesschnitz.co.za`, `merleschnitz.com`, `merlesschnitzel.com` (and `www.` of each) | Forward to the same page on `merles.mmmunch.com` |
 | `tommysugopizza.co.za`, `tommysugopizza.com` (and `www.` of each) | Forward to the same page on `tommy.mmmunch.com` |
@@ -53,7 +53,7 @@ Steps 1 to 6 below are how spontanik.co.za was first set up. The move to mmmunch
    `supabase functions deploy order-create payfast-notify yoco-payment-webhook order-admin order-status my-orders kitchen uber-admin xero-admin --project-ref awazfdglfhmkejrctnkz --no-verify-jwt`
 6. Order emails from mmmunch.com: see step 5 below, with `mmmunch.com` in place of `spontanik.co.za`. Resend's free plan
    has no free domain slot, so it needs one first. Once Resend shows the domain as **Verified**, change **Send from** in
-   Housemates → Tommy Sugo → Settings → Order Emails (for example `Tommy Sugo <tommy@mmmunch.com>`), and send a test.
+   mmmunch admin → Tommy Sugo → Settings → Order Emails (for example `Tommy Sugo <tommy@mmmunch.com>`), and send a test.
 7. Uber Eats: the app's privacy policy is `https://www.mmmunch.com/privacy.html` and its redirect URI
    `https://admin.mmmunch.com/`. Xero (developer.xero.com → the app → Configuration): add the redirect URI
    `https://admin.mmmunch.com/`. Until each is changed, signing in to that service from the admin fails. The Xero
@@ -148,7 +148,7 @@ field wants the short name or the full one, and don't change the Shopify records
 
 1. Resend → **API Keys → Create**: permission **Sending access**, domain `spontanik.co.za`. Make one key for order emails
    and another for Supabase (step 6), so either can be withdrawn on its own.
-2. Housemates → **Tommy Sugo → Settings → Order Emails**: send from `Tommy Sugo <tommy@spontanik.co.za>`, paste the key,
+2. mmmunch admin → **Tommy Sugo → Settings → Order Emails**: send from `Tommy Sugo <tommy@spontanik.co.za>`, paste the key,
    **Save**. Then use **Send email again** on a test order in the Orders tab to check it arrives.
 3. Merle's has no Order Emails card yet: its checkout is still a prototype. When it takes real orders, it can send from
    `Merle's <merles@spontanik.co.za>`.

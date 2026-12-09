@@ -1,6 +1,6 @@
 # Tommy Sugo & Merle's website
 
-Static site (`index.html`, `tommy-sugo.html`, `merles-schnitz.html`) with a staff admin, **Housemates**, at `/admin/`
+Static site (`index.html`, `tommy-sugo.html`, `merles-schnitz.html`) with a staff admin, **mmmunch admin**, at `/admin/`
 for editing both brands' menus, shop items and settings. Items live in Supabase. The public pages fetch them on load and fall back to the HTML already in
 the page if Supabase isn't configured or can't be reached.
 
@@ -11,7 +11,7 @@ the page if Supabase isn't configured or can't be reached.
 | `js/sites.js` | Where each site lives (mmmunch.com and its subdomains), and the links between them |
 | `vercel.json`, `.vercelignore` | Vercel: which page each address serves, and what's left out of the deployment |
 | `docs/domains-and-email.md` | Setting up the domains, Vercel, and email from the brand domains |
-| `admin/index.html` | Housemates: sign in, pick a brand, or Both brands for what they share (see below) |
+| `admin/index.html` | mmmunch admin: sign in, pick a brand, or Both brands for what they share (see below) |
 | `js/supabase-config.js` | Supabase project URL and publishable key (safe to publish) |
 | `js/catalog-config.js` | The fallback list of sections and price columns, used if the `brands` and `sections` tables can't be read, plus the price column labels |
 | `js/catalog.js` | Loads live items into the public pages, with Add buttons on orderable menu items |
@@ -56,7 +56,7 @@ GitHub Pages still serves the old `spontanik.github.io/tommy-sugo-merles` addres
 launch, remove the two 307 redirects and the route that serves `coming-soon.html` at `www.mmmunch.com/` in `vercel.json`,
 and set `CLOSED` to `false` in `js/sites.js`.
 
-## The admin (Housemates)
+## The admin (mmmunch admin)
 
 One sign-in for both brands. The switch in the top bar picks a brand, or **Both brands** for what they share.
 
