@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkUpdate, itemUpdate, planPrices } from "./yoco-prices.ts";
+import { checkUpdate, itemFromSize, itemUpdate, planPrices } from "./yoco-prices.ts";
 
 const v = (yoco_id: string, sku: string | null, price: number | null, more = {}) =>
   ({ yoco_id, item_id: "item-" + yoco_id, name: "Thing " + yoco_id, option_label: null, sku, price, is_deleted: false, ...more });
@@ -67,4 +67,16 @@ test("after sending, anything other than the price changing is caught", () => {
   assert.match(checkUpdate(before, yocoItem(), new Map([["v2", 14000]]))!, /didn't keep/);
   const lost = { ...after, variants: [after.variants[0]] };
   assert.match(checkUpdate(before, lost, new Map([["v2", 14000]]))!, /more than the price/);
+});
+
+test("a size becomes an item of its own, with the item's brand, category, taxes and choices", () => {
+  const made = itemFromSize(yocoItem(), "v2");
+  assert.deepEqual([made.name, made.brand_id, made.category_id, made.tax_ids, made.modifier_groups, made.options, made.variants, made.default_price.amount],
+    ["Double Schnitz Roll", "brand-1", "cat", ["vat"], [{ id: "g1", ordinal: 1 }], [], [], 15000]);
+  assert.throws(() => itemFromSize(yocoItem(), "nope"), /isn't on the item/);
+});
+
+test("a size deleted in the latest copy of Yoco doesn't count, even if an older copy has it", () => {
+  const { problems } = planPrices([p("SR001", 125)], [v("1", "SR001", 125), v("2", "SR001", 85, { is_deleted: true }), v("2", "SR001", 85, { item_id: "old-copy" })]);
+  assert.equal(problems.length, 0);
 });
