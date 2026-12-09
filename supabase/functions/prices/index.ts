@@ -2,10 +2,15 @@
 // session is checked below). Called by Products in /admin.
 //   yoco_preview  what would change on the Yoco till: each product's till price (or its price) against Yoco's
 //   yoco_send     sends the chosen SKUs' prices to Yoco, an item at a time, and reads each back to check it
-// The website needs nothing sent: it reads the product list itself. Xero, Uber Eats and Mr D come later.
+//   xero_preview  reads Xero's items again, and lists where they differ from each product's price
+//   xero_send     sends the chosen SKUs' prices to Xero's items, then reads them all again to check
+// The website needs nothing sent: it reads the product list itself. Uber Eats and Mr D come later.
 import { adminClient, BRANDS, getApiKey, syncItem, YocoError, yocoJson } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
 import { CantSend, type Change, checkUpdate, itemUpdate, planPrices, type Product, type Variant } from "../_shared/yoco-prices.ts";
+import { postXeroItems, refreshXeroItems, xeroConnected, XeroError } from "../_shared/xero.ts";
+import { canWriteItems, checkXero, planXero, xeroUpdate } from "../_shared/xero-prices.ts";
+import type { XeroItem } from "../_shared/menu-check.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.95.0";
 
 const MAX_ITEMS = 60; // a send at a time, so it finishes well inside the function's time limit
@@ -28,6 +33,19 @@ async function plan(db: SupabaseClient) {
       .then((r) => { if (r.error) throw new Error("Couldn't read the Yoco items."); return r.data as Variant[]; }),
   ]);
   return planPrices(products, variants);
+}
+
+const XERO_COLUMNS = "code, xero_id, name, description, sales_price, sales_account, tax_type, is_sold, xero_updated_at";
+const XERO_BATCH = 50;
+
+// Xero's items, read again from Xero, and the product list compared with them.
+async function planForXero(db: SupabaseClient) {
+  await refreshXeroItems(db);
+  const [products, items] = await Promise.all([
+    all<Product>(db, "products", "sku, name, kind, price, till_price, is_active"),
+    all<XeroItem>(db, "xero_items", XERO_COLUMNS),
+  ]);
+  return { items, ...planXero(products, items) };
 }
 
 // Replaces one Yoco item with the new prices, then reads it back. Returns what went wrong, or null.
@@ -94,6 +112,46 @@ Deno.serve(async (req) => {
         }
         console.log(JSON.stringify({ action: "yoco_send", by: auth.user.id, sent: results.filter((r) => !r.error).length, failed: results.filter((r) => r.error).length }));
         return reply({ ok: true, results, left });
+      }
+
+      case "xero_preview":
+      case "xero_send": {
+        if (!(await xeroConnected(db))) return reply({ ok: false, error: "Xero isn't connected. Connect it in Settings." });
+        const { data: conn } = await db.from("xero_connection").select("scopes").eq("id", true).single();
+        const canWrite = canWriteItems(conn?.scopes);
+        if (body.action === "xero_preview") {
+          const { changes, problems } = await planForXero(db);
+          return reply({ ok: true, changes, problems, canWrite });
+        }
+        if (!canWrite) {
+          return reply({ ok: false, error: "The Xero connection can only read. Press Connect again on the Xero card in Settings, and allow it to change items." });
+        }
+        const wanted = new Set((Array.isArray(body.skus) ? body.skus : []).map(String));
+        const { items, changes } = await planForXero(db);
+        const chosen = changes.filter((c) => wanted.has(c.sku));
+        if (!chosen.length) return reply({ ok: false, error: "Nothing to send: Xero already has these prices. Check again." });
+        const byCode = new Map(items.map((x) => [x.code, x]));
+        const results: { sku: string; name: string; error: string | null }[] = [];
+        const sent = new Map<string, number>();
+        for (let i = 0; i < chosen.length; i += XERO_BATCH) {
+          const batch = chosen.slice(i, i + XERO_BATCH);
+          try {
+            await postXeroItems(db, batch.map((c) => xeroUpdate(byCode.get(c.sku)!, c.to)));
+            for (const c of batch) sent.set(c.sku, c.to);
+          } catch (e) {
+            if (!(e instanceof XeroError)) throw e;
+            for (const c of batch) results.push({ sku: c.sku, name: c.name, error: e.message });
+          }
+        }
+        // Read everything again, so the check and the Products tab see what Xero has now.
+        if (sent.size) {
+          await refreshXeroItems(db);
+          const after = await all<XeroItem>(db, "xero_items", XERO_COLUMNS);
+          const wrong = checkXero(items, after, sent);
+          for (const c of chosen) if (sent.has(c.sku)) results.push({ sku: c.sku, name: c.name, error: wrong.get(c.sku) ?? null });
+        }
+        console.log(JSON.stringify({ action: "xero_send", by: auth.user.id, sent: results.filter((r) => !r.error).length, failed: results.filter((r) => r.error).length }));
+        return reply({ ok: true, results, left: 0 });
       }
 
       default:

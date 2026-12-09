@@ -1,5 +1,5 @@
 // Called by the Xero card in /admin's Settings. Signed-in admins only (deploy with verify_jwt off: the session is checked
-// below). Connects the backend to Xero with the business's own Xero app, read-only. The app's secret and the sign-in are
+// below). Connects the backend to Xero with the business's own Xero app, to read items and change their prices. The app's secret and the sign-in are
 // kept in Vault and never sent back.
 import { adminClient, getSecret, setSecret } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
@@ -38,6 +38,8 @@ Deno.serve(async (req) => {
           ok: true,
           redirectUri: XERO_REDIRECT,
           scopes: XERO_SCOPES,
+          // What the current sign-in allows: older ones can only read.
+          canChangeItems: (c.scopes ?? "").split(/\s+/).includes("accounting.settings"),
           clientId: c.client_id,
           hasSecret,
           tenantName: c.tenant_name,
