@@ -76,6 +76,12 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--sauce); cursor: 
         <option value="2">2×</option>
       </select>
     </label>
+    <label>Version
+      <select id="version">
+        <option value="1" selected>1: trucks → logos</option>
+        <option value="2">2: mmmunch.com</option>
+      </select>
+    </label>
     <label>Screen
       <select id="size">
         <option value="1440x900" selected>Laptop 1440 × 900</option>
@@ -108,12 +114,18 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--sauce); cursor: 
 
   // The steps of the opening, in order, by when each starts (from js/landing-intro.js's timeline once it's loaded).
   function stepsFrom(T) {
+    var w = T.word;
     return [
       [T.drive[0], "Drive in"], [T.drive[1], "Bump"], [T.hatchT[0], "Hatches"],
-      [T.popT[0], "Faces up"], [T.turn[0], "Turn"], [T.spin[0], "Spin"], [T.crop[0], "Logos"],
+      [T.popT[0], "Faces up"]
+    ].concat(w ? [
+      [w.lit[0], "M's light up"], [w.fly[0], "MMM"], [w.dots, "mmm…."], [w.munch, "munch"],
+      [w.chomp[0], "mmmunch"], [w.com[0], ".com"], [w.settle[0], "One font"], [w.dock[0], "To the banner"]
+    ] : []).concat([
+      [T.turn[0], "Turn"], [T.spin[0], "Spin"], [T.crop[0], "Logos"],
       [T.crop[1], "Doors"], [T.events, "Events, Shop & trucks"],
       [T.build[0], "Shopfront"], [T.door[0], "Door opens"]
-    ];
+    ]);
   }
   var steps = [];
 
@@ -167,6 +179,7 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--sauce); cursor: 
   document.getElementById("speed").addEventListener("change", function (e) { if (api) api.setSpeed(+e.target.value); });
   scrub.addEventListener("input", function () { if (!api) return; scrubbing = true; api.pause(); api.seek(+scrub.value); });
   scrub.addEventListener("change", function () { scrubbing = false; });
+  document.getElementById("version").addEventListener("change", function () { api = null; load(); });
   document.getElementById("size").addEventListener("change", function (e) {
     var wh = e.target.value.split("x");
     W = +wh[0]; H = +wh[1];
@@ -184,7 +197,9 @@ input[type=range] { width: 100%; margin: 0; accent-color: var(--sauce); cursor: 
   });
 
   // Load the landing page fresh each time (the r= number), so the frame never runs an old copy the browser kept.
-  function load() { frame.src = "index.html?intro=preview&w=" + W + "&r=" + Date.now(); }
+  function load() { frame.src = "index.html?intro=preview" + (document.getElementById("version").value === "2" ? "&version=2" : "") + "&w=" + W + "&r=" + Date.now(); }
+  // ?version=2 opens on version 2.
+  if (/[?&]version=2(&|$)/.test(location.search)) document.getElementById("version").value = "2";
   load();
   fit();
 })();

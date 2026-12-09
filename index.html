@@ -162,6 +162,10 @@ a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 #intro-stage .m-line { fill: none; stroke: var(--black); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 #intro-stage .m-reg { fill: var(--black); stroke: var(--black); stroke-width: 3; stroke-linejoin: round; }
 #intro-stage .thin { stroke-width: 2; }
+/* Version 2: the mmmunch.com logo sits in the banner's top-left corner (drawn by js/landing-intro.js, which sets
+   --mark-w to its width). A laptop or desktop has room either side of the centred words; narrower, the words move over
+   to make room. */
+@media (max-width: 820px) { html.mmm .top { padding-left: calc(var(--mark-w, 0px) + 28px); } }
 </style>
 <script>
 /* Hide the squares' contents before they're drawn, so the page opens on the bare squares. It plays every time the page
@@ -317,7 +321,7 @@ a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
         <path class="t-line" d="M306 -106 L306 -46 M314 -84 L326 -84"/>
         <rect x="378" y="-98" width="8" height="12" fill="#f2f2f2"/>
         <rect x="-5" y="-94" width="6" height="16" fill="#ec1c24"/>
-        <text x="120" y="-70" fill="#f2f2f2" font-family="Oswald, 'Arial Narrow', Impact, sans-serif" font-weight="700" font-size="28" letter-spacing="1.5">TOMMY SUGO</text>
+        <text id="li-t-name" x="120" y="-70" fill="#f2f2f2" font-family="Oswald, 'Arial Narrow', Impact, sans-serif" font-weight="700" font-size="28" letter-spacing="1.5">TOMMY SUGO</text>
         <text x="121" y="-52" fill="#ec1c24" font-family="Oswald, 'Arial Narrow', Impact, sans-serif" font-weight="600" font-size="11.5" letter-spacing="2.6">PIZZA · ON THE CIRCUIT</text>
 
         <!-- Inside, seen once the hatch lifts: the oven's glow, and Tommy, who pops up at the counter -->
@@ -461,11 +465,31 @@ a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
     <!-- The friendly bump: a little burst and a heart where the bumpers meet -->
     <g id="li-bump"></g>
   </svg>
+
+  <!-- Version 2 (?version=2): mmm.... munch, mmmunch.com. The MM out of TOMMY SUGO and the M out of MERLE'S fly up
+       and meet in the middle; then the word flies into the grey banner's top-left corner and stays there as the logo.
+       It's drawn once (#li-word) and shown twice: one copy cut to Tommy's black half below the banner, where its black
+       letters print paper, the other to everything else (Merle's half and the banner), where they print black. It has
+       an SVG of its own so it stays in view on a phone while the trucks' split screen fades away. -->
+  <svg id="li-svg-word">
+    <g id="li-mmm" display="none">
+      <defs>
+        <clipPath id="li-w-left"><rect id="li-w-rl" width="20000" height="30000"/></clipPath>
+        <clipPath id="li-w-right">
+          <rect id="li-w-rr" y="-10000" width="20000" height="30000"/>
+          <rect id="li-w-rt" x="-10000" y="-10000" width="30000"/>
+        </clipPath>
+        <g id="li-word"></g>
+      </defs>
+      <use href="#li-word" clip-path="url(#li-w-left)" style="--ink:#f2f2f2"/>
+      <use href="#li-word" clip-path="url(#li-w-right)" style="--ink:#000"/>
+    </g>
+  </svg>
   <img class="li-face" id="li-face-t" src="tommy-seal.png" alt="">
   <img class="li-face" id="li-face-m" src="merles-logo.svg" alt="">
 </div>
 
 <script src="js/sites.js"></script>
 <!-- The ?v= number changes whenever the intro does, so browsers fetch the new script instead of an old copy. -->
-<script src="js/landing-intro.js?v=15"></script>
+<script src="js/landing-intro.js?v=18"></script>
 </body></html>
