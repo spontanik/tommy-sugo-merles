@@ -93,6 +93,15 @@
       // Drinks are product shots on white: shown whole, with room around them, instead of cropped to the edges.
       ".mcard-photo.fit{background:var(--surface-print,#fff)}" +
       ".mcard-photo.fit img{inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);object-fit:contain}" +
+      // The can: a square as big as the space allows, centred, and the name on its band (34-67% across, 49-66% down).
+      ".mcard-can{position:absolute;inset:10px;container-type:size;display:flex;align-items:center;justify-content:center}" +
+      // The drawing has a wide margin round the can, so it's drawn larger than its box: the can itself fills the space.
+      ".can-box{position:relative;width:min(100cqw,100cqh);height:min(100cqw,100cqh);container-type:inline-size;transform:translateY(5%) scale(1.3)}" +
+      ".mcard-photo.fit .can-box img{inset:0;width:100%;height:100%}" +
+      ".can-label{position:absolute;left:34.1%;top:48.6%;width:33.5%;height:16.8%;display:flex;align-items:center;" +
+        "justify-content:center;text-align:center;color:#fff;font-family:var(--poster);font-weight:600;" +
+        "text-transform:uppercase;letter-spacing:.02em;line-height:.9;font-size:7.5cqw;overflow:hidden}" +
+      ".can-label.two{font-size:6.4cqw}.can-label.long{font-size:5.4cqw}" +
       ".mcard-add{position:absolute;right:10px;bottom:10px}" +
       ".mcard-add .order-opts{margin:0}" +
       ".mcard-add .order-opt{position:relative}" +
@@ -224,15 +233,36 @@
   // of image_url on purpose: that one goes to Uber Eats, which wants a photo.
   var PIZZA_DRAWINGS = ["margherita", "veggie", "shroom", "salami", "chorizo", "hawaiian", "brekkie", "fab", "tasty-wastie",
     "franschhoek", "cha-cha-cha", "pod", "california", "mexican"];
+  // Tommy Sugo's cold drinks all show the brand's can drawing, the drink's name written on its black band: the brand
+  // has no drawing per drink. It's used even where the drink has a photo, which Uber Eats still gets.
   function drawingFor(it) {
-    if (brand !== "tommy" || !/^pizza-/.test(it.section || "")) return null;
+    if (brand !== "tommy") return null;
+    var section = it.section || "";
+    if (section === "cold-drinks") {
+      return { src: "illustrations/section-cold-drinks.svg", label: String(it.name || "").replace(/\s*\d+(\.\d+)?\s*(ml|l)\b.*$/i, "").trim() };
+    }
+    if (it.image_url || !/^pizza-/.test(section)) return null;
     var slug = String(it.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    return PIZZA_DRAWINGS.indexOf(slug) < 0 ? null : "illustrations/pizza-" + slug + ".svg";
+    return PIZZA_DRAWINGS.indexOf(slug) < 0 ? null : { src: "illustrations/pizza-" + slug + ".svg" };
+  }
+
+  // The can drawing with a drink's name on its band. The band's place in the drawing (section-cold-drinks.svg's
+  // black rectangle, as a share of its viewBox) is fixed, so the name is laid over it in the same proportions.
+  function canWithLabel(src, label) {
+    var area = el("div", "mcard-can");
+    var can = el("div", "can-box");
+    can.appendChild(img(src, null, ""));
+    var longest = label.split(/\s+/).reduce(function (n, w) { return Math.max(n, w.length); }, 0);
+    var name = el("span", "can-label" + (longest > 6 ? " long" : /\s/.test(label) ? " two" : ""), label);
+    name.setAttribute("aria-hidden", "true");
+    can.appendChild(name);
+    area.appendChild(can);
+    return area;
   }
 
   function menuCard(it) {
-    var drawing = it.image_url ? null : drawingFor(it);
-    var pic = it.image_url || drawing;
+    var drawing = drawingFor(it);
+    var pic = drawing ? drawing.src : it.image_url;
     var card = el("div", "mcard" + (pic ? " has-photo" : ""));
     var words = el("div", "mcard-words");
     words.appendChild(el("div", "mcard-name", it.name));
@@ -246,7 +276,8 @@
     if (pic) {
       // Drinks and drawings are shown whole, with room around them.
       spot = el("div", "mcard-photo" + (drawing || /drink/.test(it.section || "") ? " fit" : ""));
-      spot.appendChild(img(pic, null, drawing ? "" : it.name));
+      if (drawing && drawing.label) spot.appendChild(canWithLabel(drawing.src, drawing.label));
+      else spot.appendChild(img(pic, null, drawing ? "" : it.name));
       card.appendChild(spot);
     }
     var order = orderControls(it);
