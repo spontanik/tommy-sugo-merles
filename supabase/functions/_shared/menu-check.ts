@@ -16,6 +16,8 @@ export type Product = {
   category: string | null;
   xero_account: string | null;
   price: number | null;
+  // What the Yoco till charges when it isn't the price. Null: the same.
+  till_price?: number | null;
   description: string;
   is_active: boolean;
   yoco_id?: string | null;
@@ -233,8 +235,9 @@ export function menuCheck(
             issues.push({ system: "yoco", level: "note", text: `Called “${y.name}${y.option_label ? " · " + y.option_label : ""}” in Yoco.` });
           }
         }
-        if (priceDiffers(p.price, y.price) && p.kind !== "part") {
-          issues.push({ system: "yoco", level: "differs", text: `${rands(y.price)} in Yoco, ${rands(p.price)} here.` });
+        const till = p.till_price ?? p.price;
+        if (priceDiffers(till, y.price) && p.kind !== "part") {
+          issues.push({ system: "yoco", level: "differs", text: `${rands(y.price)} in Yoco, ${rands(till)} here${p.till_price != null ? " for the till" : ""}.` });
         }
         if (!y.is_available) issues.push({ system: "yoco", level: "note", text: "Switched off in Yoco." });
       }

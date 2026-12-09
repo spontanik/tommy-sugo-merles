@@ -1,0 +1,69 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkUpdate, itemUpdate, planPrices } from "./yoco-prices.ts";
+
+const v = (yoco_id: string, sku: string | null, price: number | null, more = {}) =>
+  ({ yoco_id, item_id: "item-" + yoco_id, name: "Thing " + yoco_id, option_label: null, sku, price, is_deleted: false, ...more });
+const p = (sku: string, price: number | null, more = {}) => ({ sku, name: sku, kind: "item", price, till_price: null, is_active: true, ...more });
+
+test("the till price wins over the website price, and only differences are sent", () => {
+  const { changes, problems } = planPrices(
+    [p("A", 100), p("B", 50, { till_price: 55 }), p("C", 20), p("D", 30, { is_active: false }), p("E", 0, { kind: "part" }), p("F", null)],
+    [v("1", "A", 100), v("2", "B", 50), v("3", "C", 25), v("3", "C", 25, { item_id: "dup-brand-copy" }), v("4", "D", 1), v("5", "E", 9), v("6", "F", 1)],
+  );
+  assert.deepEqual(changes.map((c) => [c.sku, c.from, c.to]), [["B", 50, 55], ["C", 25, 20]]);
+  assert.equal(problems.length, 0);
+});
+
+test("two Yoco sizes sharing a SKU aren't sent, and say why", () => {
+  const { changes, problems } = planPrices([p("SR001", 119)], [v("1", "SR001", 125), v("2", "SR001", 150), v("3", "SR001", 85, { is_deleted: true })]);
+  assert.equal(changes.length, 0);
+  assert.match(problems[0].text, /2 Yoco items or sizes share/);
+});
+
+const yocoItem = () => ({
+  id: "item", name: "Schnitz Roll", description: null, type: "product", category_id: "cat", images: [], taxes: [{ id: "vat" }],
+  default_price: { amount: 12500, currency: "ZAR" }, default_barcode: null, default_cost_price: null, default_duration: null,
+  location_availability: { is_available_at_all_locations: true, included_location_ids: [], excluded_location_ids: [] },
+  modifier_groups: [{ id: "g1", ordinal: 1, name: "Sauce", modifiers: [{ id: "m" }] }],
+  options: [{ id: "o", name: "Size", values: [{ name: "Single" }, { name: "Double" }] }],
+  price_overrides: [], stock_tracking: "none",
+  variants: [
+    { id: "v1", sku: "SR1", price: { amount: 12500, currency: "ZAR" }, is_enabled: true, selected_options: [{ name: "Size", value: "Single" }], modifier_groups: [], price_overrides: [], location_availability: null },
+    { id: "v2", sku: "SR2", price: { amount: 15000, currency: "ZAR" }, is_enabled: true, selected_options: [{ name: "Size", value: "Double" }], modifier_groups: [], price_overrides: [], location_availability: null },
+  ],
+});
+
+test("the item goes back whole, with only the chosen size's price changed", () => {
+  const body = itemUpdate(yocoItem(), new Map([["v2", 14000]]));
+  assert.deepEqual(body.variants.map((x: { id: string; price: { amount: number } }) => [x.id, x.price.amount]), [["v1", 12500], ["v2", 14000]]);
+  assert.equal(body.default_price.amount, 12500);
+  assert.deepEqual(body.modifier_groups, [{ id: "g1", ordinal: 1 }]);
+  assert.deepEqual(body.tax_ids, ["vat"]);
+  assert.deepEqual(body.options[0].values, [{ name: "Single" }, { name: "Double" }]);
+});
+
+test("with one size, the item's own price moves too", () => {
+  const item = { ...yocoItem(), options: [], variants: [yocoItem().variants[0]] };
+  assert.equal(itemUpdate(item, new Map([["v1", 11900]])).default_price.amount, 11900);
+});
+
+test("items that can't be sent back exactly aren't touched", () => {
+  const cases = [
+    { ...yocoItem(), price_overrides: [{ id: "x" }] },
+    { ...yocoItem(), stock_tracking: "variant" },
+    { ...yocoItem(), images: [{ id: "a" }, { id: "b" }] },
+  ];
+  for (const c of cases) assert.throws(() => itemUpdate(c, new Map([["v1", 1]])));
+  assert.throws(() => itemUpdate(yocoItem(), new Map([["gone", 1]])));
+});
+
+test("after sending, anything other than the price changing is caught", () => {
+  const before = yocoItem();
+  const after = yocoItem();
+  after.variants[1].price.amount = 14000;
+  assert.equal(checkUpdate(before, after, new Map([["v2", 14000]])), null);
+  assert.match(checkUpdate(before, yocoItem(), new Map([["v2", 14000]]))!, /didn't keep/);
+  const lost = { ...after, variants: [after.variants[0]] };
+  assert.match(checkUpdate(before, lost, new Map([["v2", 14000]]))!, /more than the price/);
+});
