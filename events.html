@@ -167,7 +167,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .trio .g { background: var(--sauce); color: var(--black); }
 .trio .g h3 { font-family: var(--poster); font-weight: 700; text-transform: uppercase; }
 .trio p { margin: 0; }
-.trio a { color: inherit; font-weight: 700; }
+.trio a:not(.btn) { color: inherit; font-weight: 700; }
+/* Each tile ends in a button, pushed to the bottom so the three line up. On the red Catering tile the dark button
+   turns light on hover, since red on red would vanish. */
+.trio .btn { margin-top: auto; align-self: flex-start; }
+.trio .g .btn-dark:hover { background: var(--paper); border-color: var(--paper); color: var(--black); }
 
 /* Gallery: real photos, a mosaic on wide screens and two across on a phone. */
 .gallery { padding-block: 88px 0; } /* the enquiry form below brings its own space */
@@ -492,17 +496,17 @@ footer .wrap { flex-direction: column; align-items: center; justify-content: cen
         <div class="t">
           <h3>Tommy Sugo</h3>
           <p>Hand-rolled thin-base pizza and the 7-hour Roma tomato sauce, plus shawarma and falafel pitas, pasta and potjies.</p>
-          <a href="tommy-sugo.html" data-site="tommy" data-site-hash="#menu">See Tommy Sugo's menu →</a>
+          <a class="btn" href="tommy-sugo.html" data-site="tommy" data-site-hash="#menu">Tommy Sugo's menu</a>
         </div>
         <div class="m">
           <h3>Merle's</h3>
           <p>Proper crumbed chicken schnitz on German rolls or with Skinny fries, Merle's Peri-mayo, MMMbop and Mushroom sauce, and a veggie schnitz too.</p>
-          <a href="merles-schnitz.html" data-site="merles" data-site-hash="#menu">See Merle's menu →</a>
+          <a class="btn btn-dark" href="merles-schnitz.html" data-site="merles" data-site-hash="#menu">Merle's menu</a>
         </div>
         <div class="g">
           <h3>Catering</h3>
           <p>Grazing and charcuterie tables, salad bars, plated mains and desserts for weddings, functions and long-table dinners.</p>
-          <a href="#enquire">Ask for a catering menu →</a>
+          <a class="btn btn-dark" href="#enquire">Ask about catering</a>
         </div>
       </div>
     </div>
