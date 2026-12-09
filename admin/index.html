@@ -2592,8 +2592,12 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     var save = h("button", { class: "btn", type: "button", text: "Save", onclick: function () {
       yocoAct(save, "Saving…", async function () { await yoco("save_email", { email_from: from.value, email_key: key.value }); }, "Email settings saved.");
     } });
+    // The test sends with the saved settings, so anything changed in the boxes is saved first.
     var test = conn.email_key_hint && conn.email_from ? h("button", { class: "btn ghost", type: "button", text: "Send a test email", onclick: function () {
-      yocoAct(test, "Sending…", async function () { var res = await yoco("test_email"); toast("Test email sent to " + res.sentTo + "."); });
+      yocoAct(test, "Sending…", async function () {
+        if (from.value.trim() !== conn.email_from || key.value.trim()) await yoco("save_email", { email_from: from.value, email_key: key.value });
+        var res = await yoco("test_email"); toast("Test email sent to " + res.sentTo + ".");
+      });
     } }) : null;
     return yocoCard("Order Emails", [
       h("p", { class: "yoco-status", text: conn.email_key_hint && conn.email_from ? "Emails send from " + conn.email_from + "." : "Emails are off: customers won't get their link and collection code by email." }),
