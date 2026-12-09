@@ -4,13 +4,17 @@
 //   yoco_send     sends the chosen SKUs' prices to Yoco, an item at a time, and reads each back to check it
 //   xero_preview  reads Xero's items again, and lists where they differ from each product's price
 //   xero_send     sends the chosen SKUs' prices to Xero's items, then reads them all again to check
-// The website needs nothing sent: it reads the product list itself. Uber Eats and Mr D come later.
+//   mrd_list      what Mr D should charge for each of a brand's products, against Mr D's menu as typed in
+//   mrd_markup    saves the brand's Mr D markup %
+//   mrd_done      the ticked prices were changed on Mr D by hand: our copy of Mr D's menu says so
+// The website needs nothing sent: it reads the product list itself. Uber Eats gets its prices when its menu is published.
 import { adminClient, BRANDS, getApiKey, syncItem, YocoError, yocoJson } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
 import { CantSend, type Change, checkUpdate, itemUpdate, planPrices, type Product, type Variant } from "../_shared/yoco-prices.ts";
 import { postXeroItems, refreshXeroItems, xeroConnected, XeroError } from "../_shared/xero.ts";
 import { canWriteItems, checkXero, planXero, xeroUpdate } from "../_shared/xero-prices.ts";
 import type { XeroItem } from "../_shared/menu-check.ts";
+import { type MrdItem, mrdChecklist, mrdPriceList, type MrdProduct } from "../_shared/mrd-prices.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.95.0";
 
 const MAX_ITEMS = 60; // a send at a time, so it finishes well inside the function's time limit
@@ -29,7 +33,9 @@ async function all<T>(db: SupabaseClient, table: string, columns: string): Promi
 async function plan(db: SupabaseClient) {
   const [products, variants] = await Promise.all([
     all<Product>(db, "products", "sku, name, kind, price, till_price, is_active"),
+    // Each brand keeps a copy of the shared Yoco items, and the latest one counts.
     db.from("yoco_catalogue").select("yoco_id, item_id, name, option_label, sku, price, is_deleted").eq("kind", "variant")
+      .order("synced_at", { ascending: false })
       .then((r) => { if (r.error) throw new Error("Couldn't read the Yoco items."); return r.data as Variant[]; }),
   ]);
   return planPrices(products, variants);
@@ -46,6 +52,20 @@ async function planForXero(db: SupabaseClient) {
     all<XeroItem>(db, "xero_items", XERO_COLUMNS),
   ]);
   return { items, ...planXero(products, items) };
+}
+
+// A brand's Mr D checklist: its markup, each product's Mr D price against Mr D's menu, and the list to give Mr D.
+async function mrdFor(db: SupabaseClient, brand: string) {
+  const [products, items, settings] = await Promise.all([
+    all<MrdProduct>(db, "products", "sku, brand, name, kind, price, mrd_price, is_active"),
+    db.from("channel_items").select("id, name, price, sku, code").eq("channel", "mr_d").eq("store_id", brand)
+      .then((r) => { if (r.error) throw new Error("Couldn't read the Mr D menu."); return r.data as MrdItem[]; }),
+    db.from("store_ordering").select("mrd_markup").eq("brand", brand).maybeSingle()
+      .then((r) => { if (r.error) throw new Error("Couldn't read the Mr D markup."); return r.data; }),
+  ]);
+  const markup = Number(settings?.mrd_markup ?? 0);
+  const { rows, loose } = mrdChecklist(products, items, brand, markup);
+  return { markup, rows, loose, typedIn: items.length, list: mrdPriceList(rows) };
 }
 
 // Replaces one Yoco item with the new prices, then reads it back. Returns what went wrong, or null.
@@ -152,6 +172,32 @@ Deno.serve(async (req) => {
         }
         console.log(JSON.stringify({ action: "xero_send", by: auth.user.id, sent: results.filter((r) => !r.error).length, failed: results.filter((r) => r.error).length }));
         return reply({ ok: true, results, left: 0 });
+      }
+
+      case "mrd_list":
+      case "mrd_markup":
+      case "mrd_done": {
+        const brand = String(body.brand ?? "");
+        if (!BRANDS.includes(brand)) return reply({ ok: false, error: "Choose Tommy Sugo or Merle's." });
+        if (body.action === "mrd_markup") {
+          const given = String(body.markup ?? "").trim() || "0";
+          if (!/^\d{1,3}(\.\d{1,2})?$/.test(given) || Number(given) > 100) return reply({ ok: false, error: "The markup is a percentage from 0 to 100." });
+          const { error } = await db.from("store_ordering").upsert({ brand, mrd_markup: Number(given) }, { onConflict: "brand" });
+          if (error) throw new Error("Couldn't save the markup: " + error.message);
+        }
+        if (body.action === "mrd_done") {
+          // Each ticked product's Mr D items now have its Mr D price.
+          const wanted = new Set((Array.isArray(body.skus) ? body.skus : []).map(String));
+          const { rows } = await mrdFor(db, brand);
+          let n = 0;
+          for (const r of rows.filter((r) => wanted.has(r.sku) && r.status === "change")) {
+            const { error } = await db.from("channel_items").update({ price: r.want }).in("id", r.onMrd.map((i) => i.id));
+            if (error) throw new Error("Couldn't save the Mr D prices: " + error.message);
+            n++;
+          }
+          console.log(JSON.stringify({ action: "mrd_done", brand, by: auth.user.id, done: n }));
+        }
+        return reply({ ok: true, ...await mrdFor(db, brand) });
       }
 
       default:
