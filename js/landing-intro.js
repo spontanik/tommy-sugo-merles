@@ -516,10 +516,12 @@
       });
     }
     var FA = room * .7 / (CAP / 100);
-    W_.A = row(["M", "M", "mer"], FA, cy);
+    // MMM comes up at the same size as in mmm.... munch, centred; the M's then slide left to make room for the rest.
     W_.B = row(["M", "M", "mer", "dots", "M", "U", "N", "C", "H"], FA * .63, cy);
+    W_.A = row(["M", "M", "mer"], W_.B[0].F, cy);
+    var bigF = row(["M", "M", "mer"], FA, cy)[0].F;   // the size the moves (and the red line) were tuned at
     W_.Fin = row(["M", "M", "mer", "U", "N", "C", "H", ".com"], FA * .73, cy - FA * .05);
-    W_.U = W_.A[0].F / 300;            // mmmunch.html's moves were made for letters 300px tall
+    W_.U = W_.A[0].F / 300;            // mmmunch.html's moves were made for letters 300px tall: they scale with the letters
     var B = W_.B, FB = B[0].F, dotR = .042 * FB, dotBox = B[3];
     W_.dotR = dotR;
     W_.dots.forEach(function (it, i) {
@@ -533,7 +535,7 @@
     W_.rule.setAttribute("y1", ruleY.toFixed(2)); W_.rule.setAttribute("y2", ruleY.toFixed(2));
     W_.ruleL = Fin[0].left; W_.ruleR = Fin[7].left + Fin[7].w;
     W_.ruleL2 = Fin2[0].left; W_.ruleR2 = Fin2[7].left + Fin2[7].w;
-    W_.ruleW = Math.max(3, 6 * W_.U * 1.4);
+    W_.ruleW = Math.max(3, 6 * bigF / 300 * 1.4);
     // The settled logo's box (the capitals' tops to the bottom of the line), and its place: in the banner's top-left
     // corner, MARK_H tall, centred on the banner's height.
     var top = Fin2[0].cy - CAP * Fin2[0].scale / 2, bot = ruleY + W_.ruleW / 2;
