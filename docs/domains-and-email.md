@@ -192,3 +192,13 @@ forwards them to `tommy.mmmunch.com`.
 
 It still points at Shopify. When the store moves, do the same as the Merle's domains at domains.co.za, and add a route
 to `vercel.json` (copy the Merle's one and change the names).
+
+## Receiving email at mmmunch.com
+
+Mail to any mmmunch.com address (privacy@, replies to orders@) goes to Resend: the domain's MX record in GoDaddy
+points at `receive-euw1.forge.rmta.net`. privacy@mmmunch.com is also a Resend Inbox, where the mail can be read and
+answered.
+
+Resend calls the `mail-forward` function with an `email.received` webhook, and it forwards each email to the
+address in the `FORWARD_TO` secret. It reads the received mail with the `RESEND_INBOUND_KEY` secret, a
+full-access Resend key: the order-email key can only send. Deploy it with `--no-verify-jwt`.
