@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkUpdate, itemFromSize, itemUpdate, planPrices } from "./yoco-prices.ts";
+import { checkUpdate, itemFromSize, itemLike, itemUpdate, planPrices } from "./yoco-prices.ts";
 
 const v = (yoco_id: string, sku: string | null, price: number | null, more = {}) =>
   ({ yoco_id, item_id: "item-" + yoco_id, name: "Thing " + yoco_id, option_label: null, sku, price, is_deleted: false, ...more });
@@ -79,4 +79,11 @@ test("a size becomes an item of its own, with the item's brand, category, taxes 
 test("a size deleted in the latest copy of Yoco doesn't count, even if an older copy has it", () => {
   const { problems } = planPrices([p("SR001", 125)], [v("1", "SR001", 125), v("2", "SR001", 85, { is_deleted: true }), v("2", "SR001", 85, { item_id: "old-copy" })]);
   assert.equal(problems.length, 0);
+});
+
+test("a new item like another, with its own name and price", () => {
+  const made = itemLike(yocoItem(), "Schnitz Roll", 12500);
+  assert.deepEqual([made.name, made.brand_id, made.category_id, made.tax_ids, made.variants, made.stock_tracking, made.default_price],
+    ["Schnitz Roll", "brand-1", "cat", ["vat"], [], "none", { amount: 12500, currency: "ZAR" }]);
+  assert.throws(() => itemLike(yocoItem(), " ", 100), /name/);
 });
