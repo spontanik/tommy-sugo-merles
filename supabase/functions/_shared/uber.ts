@@ -204,16 +204,18 @@ async function fetchMenu(db: SupabaseClient, store: Store): Promise<Json> {
 
 // What we sell online, read once. The menu for one store is made from it with ourMenu.
 export async function readOurMenu(db: SupabaseClient) {
-  const [items, sections, codes] = await Promise.all([
+  const [items, sections, codes, products] = await Promise.all([
     db.from("menu_items").select("*"),
     db.from("sections").select("*").eq("kind", "menu"),
     db.from("yoco_catalogue").select("yoco_id, sku").eq("kind", "variant").not("sku", "is", null),
+    db.from("products").select("sku, uber_price").eq("is_active", true).not("uber_price", "is", null),
   ]);
-  if (items.error || sections.error || codes.error) throw new Error("Couldn't read our menu.");
+  if (items.error || sections.error || codes.error || products.error) throw new Error("Couldn't read our menu.");
   const skus = new Map<string, string | null>(codes.data.map((c) => [c.yoco_id, c.sku]));
+  const uberBySku = new Map<string, number>(products.data.map((p) => [p.sku, Number(p.uber_price)]));
   return (brand: string, markup: number) => {
     const ofBrand = (r: Json) => r.brand === brand;
-    return ourMenu(items.data.filter(ofBrand), sections.data.filter(ofBrand), skus, markup);
+    return ourMenu(items.data.filter(ofBrand), sections.data.filter(ofBrand), skus, markup, uberBySku);
   };
 }
 

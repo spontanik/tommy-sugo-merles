@@ -18,6 +18,8 @@ export type Product = {
   price: number | null;
   // What the Yoco till charges when it isn't the price. Null: the same.
   till_price?: number | null;
+  // Its own Uber Eats price, instead of the price plus the store's markup. Null: the markup.
+  uber_price?: number | null;
   description: string;
   is_active: boolean;
   yoco_id?: string | null;
@@ -245,7 +247,13 @@ export function menuCheck(
 
     // Not everything is sold for delivery, so a product that isn't there is fine. So is a higher price, which covers the
     // platform's share. A lower one is probably an old price.
-    for (const c of [...uber_eats, ...mr_d]) {
+    // With its own Uber Eats price, Uber should have exactly that.
+    for (const c of p.uber_price != null ? uber_eats : []) {
+      if (c.price && priceDiffers(p.uber_price, c.price)) {
+        issues.push({ system: c.channel, level: "differs", text: `${rands(c.price)} on ${CHANNELS[c.channel]}, ${rands(p.uber_price)} set here for Uber Eats.` });
+      }
+    }
+    for (const c of [...(p.uber_price != null ? [] : uber_eats), ...mr_d]) {
       if (!c.price || !priceDiffers(p.price, c.price)) continue;
       const less = c.price < p.price!;
       issues.push({ system: c.channel, level: less ? "differs" : "note", text: `${rands(c.price)} on ${CHANNELS[c.channel]}, ${less ? "less than " : ""}${rands(p.price)} here.` });
