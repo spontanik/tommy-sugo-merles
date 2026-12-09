@@ -225,16 +225,17 @@ nav.main { gap: 4px 16px; }
   .pz .p { font-size: 18px; }
 }
 
-.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 96px; row-gap: 48px; }
+.cols { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); column-gap: 96px; row-gap: 48px; }
 .cols > .col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-.cols > .col + .col { position: relative; }
-.cols > .col + .col::before { content: ""; position: absolute; left: -49px; top: 0; bottom: 0; width: 2px; background: var(--rule); }
+.cols > .col[hidden] { display: none; }
+.cols > .col:not([hidden]) ~ .col { position: relative; }
+.cols > .col:not([hidden]) ~ .col::before { content: ""; position: absolute; left: -49px; top: 0; bottom: 0; width: 2px; background: var(--rule); }
 .head-group { display: flex; flex-direction: column; gap: 4px; }
 .cols .gap-top { margin-top: 20px; }
 .menu-break { border: 0; border-top: 2px solid var(--rule); margin: 72px 0 64px; }
 @media (max-width: 900px) {
   .cols, .pizza-cols { grid-template-columns: minmax(0, 1fr); }
-  .cols > .col + .col::before, .pizza-cols > div + div::before { left: 0; right: 0; top: -24px; bottom: auto; width: auto; height: 2px; }
+  .cols > .col:not([hidden]) ~ .col::before, .pizza-cols > div + div::before { left: 0; right: 0; top: -24px; bottom: auto; width: auto; height: 2px; }
 }
 
 .split { display: flex; flex-wrap: wrap; gap: 48px; align-items: center; }
