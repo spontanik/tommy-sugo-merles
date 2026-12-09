@@ -1,14 +1,17 @@
-// Called by the kitchen display (admin.mmmunch.com/kitchen) and by the kitchen logins card in /admin Settings.
-// Kitchen logins and admins can use the screen; only admins can add or remove kitchen logins.
+// Called by the kitchen display (admin.mmmunch.com/kitchen), and by the kitchen logins, Stores and Opening hours cards
+// in /admin Settings. Kitchen logins and admins can use the screen and switch the stores on and off; only admins can add
+// or remove kitchen logins and change the opening hours.
 // Deploy with verify_jwt off: the session is checked below.
 import { adminClient } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
 import { BACK, cleanRef, cleanText, FORWARD, KitchenError, PLATFORMS, priceQuickAdd } from "../_shared/kitchen.ts";
 import { DECLINE_REASONS, stateOf } from "../_shared/uber-order.ts";
 import {
-  fetchOrder, openStore, pauseOrders, prepMinutes, saveUberOrder, setPrepTime, storeStatus, tellAccepted, tellCancelled, tellReady, UberError,
+  fetchOrder, openStore, pauseOrders, prepMinutes, saveUberOrder, sendHours, setPrepTime, storeStatus, tellAccepted, tellCancelled, tellReady,
+  UberError,
 } from "../_shared/uber.ts";
 import { MAX_PREP_MINUTES, pauseUntil, prepSeconds } from "../_shared/uber-store.ts";
+import { cleanHours, HoursError } from "../_shared/store-hours.ts";
 
 const BRANDS = ["tommy", "merles"];
 // Invites land on the admin page, which can set a password. It sends kitchen logins on to the kitchen screen.
@@ -40,8 +43,12 @@ Deno.serve(async (req) => {
     switch (action) {
       case "add_order": return await addOrder(db, userId, body);
       case "set_status": case "back": case "collect": case "cancel": case "accept": case "tell_ready": return await changeOrder(db, action, body);
-      case "uber_stores": return await uberStores(db);
-      case "uber_pause": case "uber_open": case "uber_prep": return await changeUberStore(db, userId, action, body);
+      case "stores": return await stores(db);
+      case "switch": return await switchStores(db, userId, body);
+      case "uber_prep": return await setUberPrep(db, userId, body);
+      case "save_hours":
+        if (!admin) return reply({ ok: false, error: "Only an admin can change the opening hours." }, 403);
+        return await saveHours(db, userId, body);
       case "invite_staff": case "remove_staff":
         if (!admin) return reply({ ok: false, error: "Only an admin can change kitchen logins." }, 403);
         return action === "invite_staff" ? await inviteStaff(db, userId, body) : await removeStaff(db, body);
@@ -49,7 +56,7 @@ Deno.serve(async (req) => {
         return reply({ ok: false, error: "Unknown action." }, 400);
     }
   } catch (e) {
-    if (e instanceof KitchenError) return reply({ ok: false, error: e.message });
+    if (e instanceof KitchenError || e instanceof HoursError) return reply({ ok: false, error: e.message });
     console.error(JSON.stringify({ action, outcome: "failed", reason: (e as Error).message }));
     return reply({ ok: false, error: "Something went wrong. Try again in a moment." }, 500);
   }
@@ -208,12 +215,29 @@ async function sendReady(db: Db, brand: string, orderId: string, uberId: string)
   return !problem;
 }
 
-// The Uber Eats stores whose orders come to this screen, and whether each is taking orders. One that Uber can't tell us
-// about still shows, with the reason.
-async function uberStores(db: Db) {
+// ---------- Stores: online ordering on and off ----------
+type Brand = { brand: string; open: boolean; switched_off: boolean; off_until: string | null; hours: unknown; opens_at: string | null;
+  closes_at: string | null; close_until: string | null };
+type UberStore = { store_id: string; name: string; brand: string };
+
+async function orderingNow(db: Db): Promise<Brand[]> {
+  const { data, error } = await db.rpc("ordering_status");
+  if (error) throw new Error("Couldn't read whether the stores are open: " + error.message);
+  return (data as Brand[]).filter((b) => BRANDS.includes(b.brand)).sort((a, b) => BRANDS.indexOf(a.brand) - BRANDS.indexOf(b.brand));
+}
+
+// The Uber Eats stores whose orders come to this screen. The kitchen has no business switching any other.
+async function linkedStores(db: Db): Promise<UberStore[]> {
   const { data, error } = await db.from("uber_stores").select("store_id, name, brand").not("linked_at", "is", null).order("name");
   if (error) throw new Error("Couldn't read the stores: " + error.message);
-  const stores = await Promise.all(data.map(async (s: { store_id: string; name: string; brand: string }) => {
+  return data;
+}
+
+// Each brand on the website, and each linked Uber Eats store, with whether it's taking orders. A store Uber can't tell us
+// about still shows, with the reason.
+async function stores(db: Db) {
+  const [brands, linked] = await Promise.all([orderingNow(db), linkedStores(db)]);
+  const uber = await Promise.all(linked.map(async (s) => {
     const [status, prep] = await Promise.allSettled([storeStatus(db, s.brand, s.store_id), prepMinutes(db, s.brand, s.store_id)]);
     return {
       id: s.store_id,
@@ -224,33 +248,95 @@ async function uberStores(db: Db) {
       error: status.status === "rejected" ? (status.reason as Error).message : null,
     };
   }));
-  return reply({ ok: true, stores });
+  const website = brands.map((b) => ({
+    brand: b.brand, open: b.open, switchedOff: b.switched_off, hours: b.hours, opensAt: b.opens_at, closesAt: b.closes_at,
+    // 'infinity' comes back as text: off until it's switched on.
+    offUntil: b.off_until && Number.isFinite(Date.parse(b.off_until)) ? b.off_until : null,
+  }));
+  return reply({ ok: true, website, uber });
 }
 
-// Only stores linked to this screen: the kitchen has no business changing any other.
-async function changeUberStore(db: Db, userId: string, action: string, body: Record<string, unknown>) {
-  const { data: store, error } = await db.from("uber_stores").select("store_id, brand").eq("store_id", String(body.storeId ?? ""))
-    .not("linked_at", "is", null).maybeSingle();
-  if (error) throw new Error("Couldn't read the store: " + error.message);
-  if (!store) throw new KitchenError("That store isn't linked to the kitchen screen.");
-  try {
-    if (action === "uber_open") {
-      await openStore(db, store.brand, store.store_id);
-    } else if (action === "uber_pause") {
-      const until = pauseUntil(String(body.until ?? ""));
-      if (!until) throw new KitchenError("Choose how long to pause for.");
-      await pauseOrders(db, store.brand, store.store_id, until);
-    } else {
-      const seconds = prepSeconds(body.minutes);
-      if (!seconds) throw new KitchenError(`A preparation time is from 1 to ${MAX_PREP_MINUTES} minutes.`);
-      await setPrepTime(db, store.brand, store.store_id, seconds);
+// Switches online ordering on or off: one brand's website or Uber Eats store, a whole brand, or everything (no brand).
+// Off lasts until the brand's next opening, when it comes back by itself. With no hours set, the website stays off
+// until it's switched on, and Uber Eats until midnight.
+// Uber is asked about each store in turn; one that fails doesn't stop the rest, and the reply lists what failed.
+async function switchStores(db: Db, userId: string, body: Record<string, unknown>) {
+  const open = body.open === true;
+  const brand = body.brand == null ? null : String(body.brand);
+  if (brand !== null && !BRANDS.includes(brand)) throw new KitchenError("Choose Tommy Sugo or Merle's.");
+  const channel = body.channel == null ? null : String(body.channel);
+  if (channel !== null && !["website", "uber_eats"].includes(channel)) throw new KitchenError("Choose the website or Uber Eats.");
+  const storeId = body.storeId == null ? null : String(body.storeId);
+
+  const brands = (await orderingNow(db)).filter((b) => brand === null || b.brand === brand);
+  const problems: string[] = [];
+
+  if (channel !== "uber_eats" && !storeId) {
+    for (const b of brands) {
+      const { error } = await db.from("store_ordering").upsert({
+        brand: b.brand, website_off_until: open ? null : b.close_until ?? "infinity", updated_at: new Date().toISOString(), updated_by: userId,
+      }, { onConflict: "brand" });
+      if (error) throw new Error("Couldn't switch the website: " + error.message);
     }
+  }
+
+  if (channel !== "website") {
+    const linked = (await linkedStores(db)).filter((s) => brands.some((b) => b.brand === s.brand) && (!storeId || s.store_id === storeId));
+    if (storeId && !linked.length) throw new KitchenError("That store isn't linked to the kitchen screen.");
+    for (const s of linked) {
+      try {
+        if (open) {
+          await openStore(db, s.brand, s.store_id);
+        } else {
+          const next = brands.find((b) => b.brand === s.brand)?.close_until;
+          await pauseOrders(db, s.brand, s.store_id, next ? new Date(next).toISOString().replace(/\.\d+Z$/, "Z") : pauseUntil("today")!);
+        }
+      } catch (e) {
+        if (!(e instanceof UberError)) throw e;
+        problems.push(`${s.name} on Uber Eats: ${e.message}`);
+      }
+    }
+  }
+
+  console.log(JSON.stringify({ action: "switch", open, brand, channel, store: storeId, by: userId, problems: problems.length }));
+  return reply({ ok: true, problems });
+}
+
+async function setUberPrep(db: Db, userId: string, body: Record<string, unknown>) {
+  const store = (await linkedStores(db)).find((s) => s.store_id === String(body.storeId ?? ""));
+  if (!store) throw new KitchenError("That store isn't linked to the kitchen screen.");
+  const seconds = prepSeconds(body.minutes);
+  if (!seconds) throw new KitchenError(`A preparation time is from 1 to ${MAX_PREP_MINUTES} minutes.`);
+  try {
+    await setPrepTime(db, store.brand, store.store_id, seconds);
   } catch (e) {
     if (e instanceof UberError) throw new KitchenError(`${e.message} Try again, or use the Uber Eats tablet.`);
     throw e;
   }
-  console.log(JSON.stringify({ action, store: store.store_id, by: userId }));
+  console.log(JSON.stringify({ action: "uber_prep", store: store.store_id, by: userId }));
   return reply({ ok: true });
+}
+
+// Saves a brand's weekly hours and puts them on its linked Uber Eats stores' menus, which Uber opens and closes by.
+// The hours are saved even if Uber can't be reached; the reply says which stores didn't take them.
+async function saveHours(db: Db, userId: string, body: Record<string, unknown>) {
+  const brand = String(body.brand ?? "");
+  if (!BRANDS.includes(brand)) throw new KitchenError("Choose Tommy Sugo or Merle's.");
+  const hours = cleanHours(body.hours);
+  const { error } = await db.from("store_ordering")
+    .upsert({ brand, hours, updated_at: new Date().toISOString(), updated_by: userId }, { onConflict: "brand" });
+  if (error) throw new Error("Couldn't save the opening hours: " + error.message);
+
+  const uber = [];
+  for (const s of (await linkedStores(db)).filter((x) => x.brand === brand)) {
+    try {
+      uber.push({ name: s.name, sent: await sendHours(db, { ...s, linked_at: "" }, hours, userId), error: null });
+    } catch (e) {
+      uber.push({ name: s.name, sent: false, error: (e as Error).message });
+    }
+  }
+  console.log(JSON.stringify({ action: "save_hours", brand, by: userId, uber: uber.length }));
+  return reply({ ok: true, uber });
 }
 
 async function inviteStaff(db: Db, adminId: string, body: Record<string, unknown>) {

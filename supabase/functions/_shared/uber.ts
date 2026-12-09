@@ -6,6 +6,7 @@ import { getSecret, setSecret } from "./yoco.ts";
 import { changesTo, everyDay, hoursOf, itemsIn, menuKey, ourMenu, previewKey, theirItems, uberMenu } from "./uber-menu.ts";
 import { DECLINE_REASONS, itemCodes, readOrder, stateOf } from "./uber-order.ts";
 import { readConnection, readPrepMinutes, readStatus, type StoreConnection, type StoreStatus } from "./uber-store.ts";
+import { type Hours as OurHours, uberHours, withHours } from "./store-hours.ts";
 
 // Where Uber sends the store owner back after they allow access. It must be listed exactly like this in the Uber app.
 export const UBER_REDIRECT = "https://admin.mmmunch.com/";
@@ -218,12 +219,19 @@ export async function readOurMenu(db: SupabaseClient) {
 
 type Store = { store_id: string; name: string; brand: string; linked_at: string | null };
 
-// What publishing would do to the store's menu. Only reads.
+// The brand's opening hours, set in the admin. Null until they're set.
+export async function ourHours(db: SupabaseClient, brand: string): Promise<OurHours | null> {
+  const { data, error } = await db.from("store_ordering").select("hours").eq("brand", brand).maybeSingle();
+  if (error) throw new Error("Couldn't read the opening hours.");
+  return data?.hours ?? null;
+}
+
+// What publishing would do to the store's menu. Only reads. The hours are ours once they're set, otherwise Uber's.
 async function compare(db: SupabaseClient, store: Store, markup: number) {
-  const [read, current] = await Promise.all([readOurMenu(db), fetchMenu(db, store)]);
+  const [read, current, mine] = await Promise.all([readOurMenu(db), fetchMenu(db, store), ourHours(db, store.brand)]);
   const { categories, skipped, ownPrice } = read(store.brand, markup);
   const changes = changesTo(categories, current);
-  const hours = hoursOf(current);
+  const hours = mine ? uberHours(mine) : hoursOf(current);
   return { categories, skipped, ownPrice, current, changes, hours, key: await previewKey(categories, changes, hours) };
 }
 
@@ -268,6 +276,15 @@ export async function clearMenu(db: SupabaseClient, store: Store, markup: number
     console.error(JSON.stringify({ uber: "couldn't read the menu back", reason: (e as Error).message }));
   }
   return { removed, left };
+}
+
+// Puts the brand's opening hours on the store's menu on Uber, changing nothing else. Uber then opens and closes the store
+// by them. False when the store has no menu on Uber yet: publishing one sends the hours with it.
+export async function sendHours(db: SupabaseClient, store: Store, hours: OurHours, by: string) {
+  const current = await fetchMenu(db, store);
+  if (!current || !Array.isArray(current.menus) || !current.menus.length) return false;
+  await putMenu(db, store, withHours(current, hours), current, theirItems(current).length, by);
+  return true;
 }
 
 // Replaces the store's menu on Uber with ours. key is the preview's: if either menu has changed since, nothing is sent.

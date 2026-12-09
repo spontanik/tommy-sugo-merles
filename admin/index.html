@@ -172,6 +172,14 @@ textarea.input { min-height: 88px; resize: vertical; }
 .kitchen-staff { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .kitchen-staff li { justify-content: space-between; border-bottom: 1px solid var(--shade); padding-bottom: 8px; }
 .kitchen-staff span { overflow-wrap: anywhere; min-width: 0; }
+/* Opening hours: a row a day */
+.hours-days { display: grid; grid-template-columns: minmax(9em, auto) auto auto auto; gap: 8px 12px; align-items: center; justify-content: start; }
+.hours-days .check { min-height: 40px; align-items: center; }
+.hours-days .input { width: auto; }
+.hours-days .to { color: var(--muted); }
+/* Stores: online ordering on and off */
+.store-brand { margin: 8px 0 0; font-size: 16px; }
+.store-says.shut { color: var(--err, #b00020); font-weight: 700; }
 .yoco-status { font-weight: 700; }
 .inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .inline .input { flex: 1 1 260px; width: auto; }
@@ -1701,9 +1709,11 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         box.appendChild(yocoPayments(st, conn));
         box.appendChild(yocoEmails(conn));
       }
+      box.appendChild(storesCard());
       box.appendChild(kitchenCard());
       return;
     }
+    box.appendChild(hoursCard());
     box.appendChild(ready ? yocoMatching() : wait("Match Items"));
     box.appendChild(uberCard());
     box.appendChild(mrdCard());
@@ -2247,6 +2257,119 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         loadKitchenStaff();
       }).catch(function (e) { toast(e.message, true); add.disabled = false; });
     } }, [h("label", { for: "kitchen-email", text: "Email for a new kitchen login" }), h("div", { class: "inline" }, [email, add])]));
+    return yocoCard(title, kids);
+  }
+
+  // ---------- Settings: opening hours and the Stores switches ----------
+  // Through the kitchen function, like the kitchen screen's Stores panel. A brand's website takes orders within its
+  // hours while it's switched on; the hours also go to its Uber Eats stores linked to the kitchen screen.
+  var HOUR_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+  var hoursState = null;
+  async function loadHours() {
+    var brand = state.brand;
+    hoursState = { brand: brand, loading: true };
+    var res = await db.from("store_ordering").select("hours").eq("brand", brand).maybeSingle();
+    if (state.brand !== brand) return;
+    hoursState = res.error ? { brand: brand, error: "Couldn't load the opening hours: " + res.error.message } : { brand: brand, hours: res.data ? res.data.hours : null };
+    drawYoco();
+  }
+
+  function hoursCard() {
+    var title = "Opening hours";
+    if (!hoursState || hoursState.brand !== state.brand) { loadHours(); return yocoCard(title, [h("p", { text: "Loading…" })]); }
+    if (hoursState.loading) return yocoCard(title, [h("p", { text: "Loading…" })]);
+    if (hoursState.error) return yocoCard(title, [h("p", { class: "notice", text: hoursState.error })]);
+    var saved = hoursState.hours;
+    var rows = HOUR_DAYS.map(function (day) {
+      var v = saved ? saved[day] : ["11:00", "21:00"];
+      var name = day.slice(0, 1).toUpperCase() + day.slice(1);
+      var open = h("input", { class: "input", type: "time", value: v ? v[0] : "11:00", "aria-label": name + " opens", disabled: !v });
+      var close = h("input", { class: "input", type: "time", value: v ? v[1] : "21:00", "aria-label": name + " closes", disabled: !v });
+      var on = h("input", { type: "checkbox", checked: !!v, onchange: function () { open.disabled = close.disabled = !this.checked; } });
+      return { day: day, on: on, open: open, close: close, cells: [h("label", { class: "check" }, [on, h("span", { text: name })]), open, h("span", { class: "to", text: "to" }), close] };
+    });
+    var save = h("button", { class: "btn save", type: "button", text: "Save opening hours", onclick: function () {
+      var hours = {};
+      rows.forEach(function (r) { if (r.on.checked) hours[r.day] = [r.open.value, r.close.value]; });
+      save.disabled = true;
+      kitchenCall("save_hours", { brand: state.brand, hours: hours }).then(function (res) {
+        var uber = res.uber || [];
+        var failed = uber.filter(function (u) { return u.error; });
+        var noMenu = uber.filter(function (u) { return !u.error && !u.sent; });
+        toast("Opening hours saved." + (uber.length && !failed.length && !noMenu.length ? " Uber Eats has them too." : "")
+          + (noMenu.length ? " " + noMenu.map(function (u) { return u.name; }).join(", ") + " gets them when its menu is published." : "")
+          + (failed.length ? " Uber Eats didn't take them: " + failed.map(function (u) { return u.name + ": " + u.error; }).join(" ") : ""), !!failed.length);
+        hoursState = null;
+        storesState = null;
+        drawYoco();
+      }).catch(function (e) { toast(e.message, true); save.disabled = false; });
+    } });
+    return yocoCard(title, [
+      h("p", { class: "yoco-status", text: saved ? "The website takes orders within these hours (South African time), unless it's switched off." : "No hours yet: the website takes orders at any time unless it's switched off." }),
+      h("div", { class: "hours-days" }, rows.reduce(function (all, r) { return all.concat(r.cells); }, [])),
+      h("p", { class: "hint", text: "Saving also sends them to this brand's Uber Eats stores linked to the kitchen screen, which Uber then opens and closes by. Mr D's hours are still set on Mr D. Each day needs at least an hour, closing before midnight." }),
+      h("div", { class: "inline" }, [save])
+    ]);
+  }
+
+  var storesState = null;
+  async function loadStores() {
+    storesState = { loading: true };
+    try { storesState = await kitchenCall("stores"); } catch (e) { storesState = { error: e.message }; }
+    drawYoco();
+  }
+
+  // A time today as 11:00; another day as Thu 11:00.
+  function storeWhen(iso) {
+    var d = new Date(iso);
+    var t = d.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString("en-ZA", { weekday: "short" }) + " " + t;
+  }
+
+  function storesCard() {
+    var title = "Stores";
+    if (!storesState) { loadStores(); return yocoCard(title, [h("p", { text: "Loading…" })]); }
+    if (storesState.loading) return yocoCard(title, [h("p", { text: "Loading…" })]);
+    if (storesState.error) return yocoCard(title, [h("p", { class: "notice", text: storesState.error })]);
+    var busy = false;
+    function act(button, extra, done) {
+      if (busy) return;
+      busy = true;
+      button.disabled = true;
+      button.textContent = "Working…";
+      kitchenCall("switch", extra).then(function (res) {
+        toast(res.problems && res.problems.length ? "Not everything changed. " + res.problems.join(" ") : done, !!(res.problems && res.problems.length));
+      }).catch(function (e) { toast(e.message, true); }).then(function () { storesState = null; drawYoco(); });
+    }
+    function row(label, says, shut, off, extra, name) {
+      var btn = extra ? h("button", { class: "btn " + (off ? "save" : "ghost"), type: "button", text: off ? "Switch on" : "Switch off", onclick: function () {
+        act(btn, Object.assign({ open: off }, extra), name + (off ? " is switched on." : " is switched off until its next opening."));
+      } }) : null;
+      return h("li", { class: "inline" }, [h("span", {}, [h("b", { text: label + ": " }), h("span", { class: "store-says" + (shut ? " shut" : ""), text: says })]), btn]);
+    }
+    var kids = [h("p", { class: "hint", text: "Online ordering for each brand, also on the kitchen screen. Switched off, a store stays closed until its next opening time, then opens by itself. Each brand's hours are in its own Settings." }),
+      h("div", { class: "inline" }, [
+        h("button", { class: "btn save", type: "button", text: "Switch all on", onclick: function () { act(this, { open: true }, "Every store is switched on."); } }),
+        h("button", { class: "btn ghost", type: "button", text: "Switch all off", onclick: function () {
+          if (!confirm("Switch off online ordering everywhere: both websites and every Uber Eats store linked to the kitchen screen? Each opens again by itself at its next opening time.")) return;
+          act(this, { open: false }, "Every store is switched off until its next opening.");
+        } })
+      ])];
+    (storesState.website || []).forEach(function (w) {
+      var name = brandInfo(w.brand).label;
+      var says = w.open ? "Open" + (w.closesAt ? " until " + storeWhen(w.closesAt) : "")
+        : w.switchedOff ? "Switched off " + (w.opensAt ? "until " + storeWhen(w.opensAt) : "until it's switched on")
+        : "Closed by its hours" + (w.opensAt ? ", opens " + storeWhen(w.opensAt) : "");
+      var list = [row("Website", says, w.switchedOff, w.switchedOff, { brand: w.brand, channel: "website" }, name + "'s website")];
+      (storesState.uber || []).filter(function (u) { return u.brand === w.brand; }).forEach(function (u) {
+        var st = u.status;
+        var off = !!(st && !st.open && st.canOpen);
+        var t = !st ? "Uber can't say. " + (u.error || "") : st.open ? "Open" : (off ? "Switched off" : st.why) + (st.until ? " until " + storeWhen(st.until) : "");
+        list.push(row("Uber Eats · " + u.name, t, off || !st, off, { brand: u.brand, channel: "uber_eats", storeId: u.id }, u.name + " on Uber Eats"));
+      });
+      list.push(row("Mr D", "Not connected: switch it on the Mr D tablet", false, false, null));
+      kids.push(h("h3", { class: "store-brand", text: name }), h("ul", { class: "kitchen-staff" }, list));
+    });
     return yocoCard(title, kids);
   }
 
