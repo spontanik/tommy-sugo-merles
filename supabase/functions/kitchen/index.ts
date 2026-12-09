@@ -327,8 +327,13 @@ async function saveHours(db: Db, userId: string, body: Record<string, unknown>) 
     .upsert({ brand, hours, updated_at: new Date().toISOString(), updated_by: userId }, { onConflict: "brand" });
   if (error) throw new Error("Couldn't save the opening hours: " + error.message);
 
+  // Every store showing our menu gets the hours: linked ones, and ones we've published a menu to without taking their
+  // orders. Only the hours change; the menu on Uber, prices included, stays as it is there.
+  const { data: published, error: readError } = await db.from("uber_stores").select("store_id, name, brand")
+    .eq("brand", brand).or("linked_at.not.is.null,menu_published_at.not.is.null").order("name");
+  if (readError) throw new Error("Couldn't read the stores: " + readError.message);
   const uber = [];
-  for (const s of (await linkedStores(db)).filter((x) => x.brand === brand)) {
+  for (const s of published as UberStore[]) {
     try {
       uber.push({ name: s.name, sent: await sendHours(db, { ...s, linked_at: "" }, hours, userId), error: null });
     } catch (e) {
