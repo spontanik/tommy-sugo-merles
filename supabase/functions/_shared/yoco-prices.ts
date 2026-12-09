@@ -21,7 +21,13 @@ export function planPrices(products: Product[], variants: Variant[]): { changes:
   // Each brand keeps its own copy of the shared Yoco account's items: one row per Yoco variant is enough, the first
   // given (the caller puts the latest first).
   const live = new Map<string, Variant>();
-  for (const v of variants) if (!v.is_deleted && v.sku && v.item_id && !live.has(v.yoco_id)) live.set(v.yoco_id, v);
+  const seen = new Set<string>();
+  for (const v of variants) {
+    // Only the first copy of each counts: a size deleted in Yoco may still look live in an older copy.
+    if (seen.has(v.yoco_id)) continue;
+    seen.add(v.yoco_id);
+    if (!v.is_deleted && v.sku && v.item_id) live.set(v.yoco_id, v);
+  }
   const bySku = new Map<string, Variant[]>();
   for (const v of live.values()) bySku.set(v.sku!, [...(bySku.get(v.sku!) ?? []), v]);
 
@@ -118,4 +124,38 @@ export function checkUpdate(before: Json, after: Json, prices: Map<string, numbe
     if ((v.price?.amount ?? after.default_price?.amount) !== want) return "Yoco didn't keep the new price. Check the item in Yoco.";
   }
   return null;
+}
+
+// ---------- Making one size its own item ----------
+// Yoco gives every size of an item that doesn't count stock the item's SKU, so two sizes can't have products of their
+// own. This makes a size into an item of its own, named for it ("Double Schnitz Roll"), with the item's brand,
+// category, taxes, choices and photo and the size's price. Yoco picks the new item's SKU. Yoco's API won't take a size
+// off an item, so that's done in Yoco afterwards.
+export function itemFromSize(item: Json, variantId: string) {
+  const from = itemUpdate(item, new Map());
+  const size = list(item.variants).find((v) => v.id === variantId);
+  if (!size) throw new CantSend("The size isn't on the item in Yoco any more.");
+  if (list(item.variants).length < 2) throw new CantSend("The item has only one size.");
+  const value = list(size.selected_options).map((s) => s.value).filter(Boolean).join(" ");
+  if (!value) throw new CantSend("Yoco sent the size without its name.");
+  const price = size.price ?? item.default_price;
+  return {
+    name: `${value} ${item.name}`.slice(0, 255),
+    type: "product",
+    brand_id: from.brand_id,
+    description: from.description,
+    category_id: from.category_id,
+    image_id: from.image_id,
+    default_barcode: null,
+    default_cost_price: size.cost_price ?? item.default_cost_price ?? null,
+    default_duration: null,
+    default_price: price,
+    tax_ids: from.tax_ids,
+    location_availability: from.location_availability,
+    modifier_groups: from.modifier_groups,
+    options: [],
+    price_overrides: [],
+    stock_tracking: "none",
+    variants: [],
+  } as Json;
 }

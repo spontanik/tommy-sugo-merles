@@ -2,6 +2,7 @@
 // session is checked below). Called by Products in /admin.
 //   yoco_preview  what would change on the Yoco till: each product's till price (or its price) against Yoco's
 //   yoco_send     sends the chosen SKUs' prices to Yoco, an item at a time, and reads each back to check it
+//   yoco_split    makes one size of a Yoco item into an item of its own
 //   xero_preview  reads Xero's items again, and lists where they differ from each product's price
 //   xero_send     sends the chosen SKUs' prices to Xero's items, then reads them all again to check
 //   mrd_list      what Mr D should charge for each of a brand's products, against Mr D's menu as typed in
@@ -10,7 +11,7 @@
 // The website needs nothing sent: it reads the product list itself. Uber Eats gets its prices when its menu is published.
 import { adminClient, BRANDS, getApiKey, syncItem, YocoError, yocoJson } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
-import { CantSend, type Change, checkUpdate, itemUpdate, planPrices, type Product, type Variant } from "../_shared/yoco-prices.ts";
+import { CantSend, checkUpdate, itemFromSize, itemUpdate, planPrices, type Change, type Product, type Variant } from "../_shared/yoco-prices.ts";
 import { postXeroItems, refreshXeroItems, xeroConnected, XeroError } from "../_shared/xero.ts";
 import { canWriteItems, checkXero, planXero, xeroUpdate } from "../_shared/xero-prices.ts";
 import type { XeroItem } from "../_shared/menu-check.ts";
@@ -132,6 +133,33 @@ Deno.serve(async (req) => {
         }
         console.log(JSON.stringify({ action: "yoco_send", by: auth.user.id, sent: results.filter((r) => !r.error).length, failed: results.filter((r) => r.error).length }));
         return reply({ ok: true, results, left });
+      }
+
+      case "yoco_split": {
+        // One size of a Yoco item becomes an item of its own, so it can have its own SKU and product. Yoco's API won't
+        // take the size off the old item: that's done in Yoco, and the website's link moves to the new item.
+        const variantId = String(body.variantId ?? "");
+        const { data: row, error } = await db.from("yoco_catalogue").select("item_id").eq("yoco_id", variantId).eq("is_deleted", false)
+          .limit(1).maybeSingle();
+        if (error) throw new Error("Couldn't read the Yoco items.");
+        if (!row?.item_id) return reply({ ok: false, error: "That size isn't in our copy of Yoco. Sync Yoco first." });
+        const { key } = await getApiKey(db, BRANDS[0]);
+        if (!key) return reply({ ok: false, error: "Yoco isn't connected. Add the API key in Settings." });
+        const item = await yocoJson(key, `/v1/items/${encodeURIComponent(row.item_id)}?${EXPAND}`);
+        let create;
+        try {
+          create = itemFromSize(item, variantId);
+        } catch (e) {
+          if (e instanceof CantSend) return reply({ ok: false, error: e.message });
+          throw e;
+        }
+        const made = await yocoJson(key, "/v1/items", { method: "POST", body: JSON.stringify(create) });
+        const madeId = String(made?.id ?? "");
+        console.log(JSON.stringify({ action: "yoco_split", by: auth.user.id, from: row.item_id, size: variantId, made: madeId }));
+        if (!madeId) return reply({ ok: false, error: "Yoco didn't say it made the item. Check Yoco." });
+        for (const b of BRANDS) await syncItem(db, b, key, madeId).catch(() => {});
+        if (made?.default_price?.amount !== create.default_price?.amount) return reply({ ok: false, error: `Yoco made “${create.name}” with a different price. Check it in Yoco.` });
+        return reply({ ok: true, name: create.name, itemId: madeId, variantId: String(made?.variants?.[0]?.id ?? "") });
       }
 
       case "xero_preview":
