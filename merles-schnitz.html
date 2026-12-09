@@ -195,13 +195,14 @@ header.site.logo-away .home-link { visibility: hidden; }
 .slogans i { flex: none; width: 12px; height: 12px; background: var(--on-fill); display: block; }
 
 
-.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 96px; row-gap: 48px; }
+.cols { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); column-gap: 96px; row-gap: 48px; }
 .cols > .col { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
-.cols > .col + .col { position: relative; }
-.cols > .col + .col::before { content: ""; position: absolute; left: -49px; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.cols > .col[hidden] { display: none; }
+.cols > .col:not([hidden]) ~ .col { position: relative; }
+.cols > .col:not([hidden]) ~ .col::before { content: ""; position: absolute; left: -49px; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .cols .section-head + .section-head, .cols .gap-top { margin-top: 16px; }
 /* Menu prices: one price, the Collect price, flush right. Each section's drawing sits on the heading's line above it. */
-.menu-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.menu-cols { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
 .pr-head, .row.pr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
 .pr-head { align-items: end; }
 .row.pr span + span { text-align: right; font-size: 20px; font-weight: 700; }
@@ -215,7 +216,7 @@ header.site.logo-away .home-link { visibility: hidden; }
 }
 @media (max-width: 900px) {
   .cols { grid-template-columns: minmax(0, 1fr); }
-  .cols > .col + .col::before { left: 0; right: 0; top: -24px; bottom: auto; width: auto; height: 2px; }
+  .cols > .col:not([hidden]) ~ .col::before { left: 0; right: 0; top: -24px; bottom: auto; width: auto; height: 2px; }
 }
 
 .split { display: flex; flex-wrap: wrap; gap: 48px; align-items: center; }

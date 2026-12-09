@@ -407,6 +407,15 @@
         if (head && !b.hidden) head.classList.toggle("gap-top", k > 0);
       });
     });
+    // A column left with no section and no note is dropped, and the rest share the width (the page's grid reads --cols).
+    var open = 0;
+    cols.forEach(function (col, i) {
+      var empty = !per[i].some(function (b) { return !b.hidden; }) &&
+        !Array.prototype.some.call(col.children, function (n) { return !n.hasAttribute("data-section-block"); });
+      col.hidden = empty;
+      if (!empty) open++;
+    });
+    cols[0].parentNode.style.setProperty("--cols", String(Math.max(open, 1)));
   }
 
   function drawTitle(sec) {
