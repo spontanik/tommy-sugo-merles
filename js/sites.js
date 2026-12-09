@@ -8,13 +8,12 @@
    href stays as the file, so they still work locally. Load this from the page's folder: js/sites.js, or ../js/sites.js
    from the admin.
 
-   Until launch, vercel.json sends every visitor on those addresses to the coming-soon page. The admin address still serves
-   all the pages, so there (and only there) the links stay on it as files: View site in the admin opens the real pages,
-   and the links between them work. At launch, set CLOSED to false, and in vercel.json remove the two 307 redirects and the route that serves
-   coming-soon.html at www.mmmunch.com/. */
+   CLOSED was true before launch, when vercel.json sent every visitor to the coming-soon page and only the admin address
+   served the real pages (so there the links stayed on it as files). The site went live on 2026-12-09: CLOSED is false and
+   those redirects are gone. coming-soon.html stays, unused, in case it's needed again. */
 (function () {
   var DOMAIN = "mmmunch.com";
-  var CLOSED = true;
+  var CLOSED = false;
   var SUBDOMAINS = { home: "www.", tommy: "tommy.", merles: "merles.", admin: "admin.", events: "www.", shop: "www.", gallery: "www." };
   var FILES = { home: "index.html", tommy: "tommy-sugo.html", merles: "merles-schnitz.html", admin: "admin/", events: "events.html", shop: "shop.html", gallery: "gallery.html" };
   var LIVE_PATHS = { events: "events.html", shop: "shop.html", gallery: "gallery.html" }; // the rest are each address's home page

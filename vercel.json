@@ -100,32 +100,6 @@
       }
     },
     {
-      "src": "/(.*)",
-      "has": [
-        {
-          "type": "host",
-          "value": "^(tommy|merles)\\.mmmunch\\.com$"
-        }
-      ],
-      "status": 307,
-      "headers": {
-        "Location": "https://www.mmmunch.com/"
-      }
-    },
-    {
-      "src": "/(?!(?:coming-soon|privacy)\\.html$)[^/]+\\.html",
-      "has": [
-        {
-          "type": "host",
-          "value": "^www\\.mmmunch\\.com$"
-        }
-      ],
-      "status": 307,
-      "headers": {
-        "Location": "https://www.mmmunch.com/"
-      }
-    },
-    {
       "src": "/tommy-sugo\\.html",
       "has": [
         {
@@ -242,16 +216,6 @@
         }
       ],
       "dest": "/admin/index.html"
-    },
-    {
-      "src": "/",
-      "has": [
-        {
-          "type": "host",
-          "value": "^www\\.mmmunch\\.com$"
-        }
-      ],
-      "dest": "/coming-soon.html"
     }
   ]
 }
