@@ -101,6 +101,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .brand-block.tommy .brand-head h2 { font-family: var(--poster); font-weight: 700; text-transform: uppercase; }
 .brand-block.merles .brand-head { background: var(--paper); color: var(--black); border: 8px solid var(--black); }
 .brand-block.merles .brand-head h2 { font-family: var(--merles-poster); font-weight: 400; }
+/* Each kitchen's heading has a button to its site: red on Tommy Sugo's black, black on Merle's light. */
+.brand-head a.btn-visit { min-height: 44px; font-size: 15px; padding: 0 18px; color: var(--paper); }
+.brand-head a.btn-visit:hover { color: var(--black); }
+.brand-block.tommy .brand-head a.btn-visit { background: var(--sauce); border-color: var(--sauce); color: var(--black); }
+.brand-block.tommy .brand-head a.btn-visit:hover { background: var(--paper); border-color: var(--paper); }
 .brand-body { padding-top: 24px; display: flex; flex-direction: column; gap: 32px; }
 .sec h3 { margin: 0 0 16px; font-family: var(--poster); font-size: 24px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
 .brand-block.merles .sec h3 { font-family: var(--merles-poster); font-weight: 400; text-transform: none; font-size: 28px; }
@@ -413,7 +418,7 @@ footer .wrap { flex-direction: column; align-items: center; justify-content: cen
       var title = el("div"); title.style.cssText = "display:flex;align-items:center;gap:16px";
       var logo = el("img"); logo.src = brand.logo; logo.alt = "";
       title.appendChild(logo); title.appendChild(el("h2", null, brand.name));
-      var visit = el("a", null, "Visit " + brand.name + " →"); visit.href = window.Sites.url(brand.site);
+      var visit = el("a", "btn btn-visit", "Visit " + brand.name); visit.href = window.Sites.url(brand.site);
       head.appendChild(title); head.appendChild(visit);
       block.appendChild(head);
       var body = el("div", "brand-body");
