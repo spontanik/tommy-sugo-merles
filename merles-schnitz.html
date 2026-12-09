@@ -528,31 +528,6 @@ footer.site .wrap { padding-block: 56px 32px; display: flex; flex-direction: col
       </article>
     </div>
   </section>
-  <section style="padding-bottom: 80px;">
-    <div class="wrap">
-      <div style="border-top: 8px solid var(--ink); padding-top: 56px; display: flex; flex-wrap: wrap; gap: 48px;">
-        <div class="stack" style="flex: 1 1 360px; min-width: 0;">
-          <h2 class="section-head">HOW TO FIND US</h2>
-          <div class="btns" role="group" aria-label="Choose your app">
-            <button type="button" class="pill" data-app="uber" aria-pressed="true">UBER EATS</button>
-            <button type="button" class="pill" data-app="mrd" aria-pressed="false" disabled>MR D · COMING SOON</button>
-          </div>
-          <ol id="app-steps" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px;"></ol>
-          <a id="app-cta" class="btn" href="https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" target="_blank" rel="noopener" style="align-self: flex-start;">Open Uber Eats</a>
-        </div>
-        <div class="stack" style="flex: 1 1 360px; min-width: 0;">
-          <h2 class="section-head">MOST ORDERED</h2>
-          <div style="display: flex; flex-direction: column; gap: 16px;">
-            <div class="row" style="border-bottom: 2px solid var(--ink); padding-bottom: 16px;"><span>Joey Doesn't Share Food</span><span data-price-of="Joey Doesn't Share Food">R135</span></div>
-            <div class="row" style="border-bottom: 2px solid var(--ink); padding-bottom: 16px;"><span>Schnitz and Chips</span><span data-price-of="Schnitz and Chips">R95</span></div>
-            <div class="row" style="border-bottom: 2px solid var(--ink); padding-bottom: 16px;"><span>Big Lebowski</span><span data-price-of="Big Lebowski">R125</span></div>
-            <div class="row" style="border-bottom: 2px solid var(--ink); padding-bottom: 16px;"><span>The Fat Boy Slim</span><span data-price-of="The Fat Boy Slim">R65</span></div>
-          </div>
-          <a href="#menu" style="font-weight: 700; padding: 12px 0;">See the full menu</a>
-        </div>
-      </div>
-    </div>
-  </section>
   <section class="band">
     <div class="wrap center" style="padding-block: 80px; max-width: 856px; gap: 24px;">
       <p class="tag">OUT OF RANGE</p>
@@ -810,44 +785,6 @@ window.ORDER_COPY = {
   });
   var start = location.hash.slice(1);
   if (!(moved[start] && leave(start))) show(start);
-
-  // Delivery: app toggle
-  var apps = {
-    uber: { name: "Uber Eats", url: "https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" }
-    // Mr D: coming soon, so its button is switched off and it has no link.
-  };
-  function setApp(id) {
-    var app = apps[id];
-    document.querySelectorAll("[data-app]").forEach(function (b) {
-      b.setAttribute("aria-pressed", String(b.getAttribute("data-app") === id));
-    });
-    var steps = [
-      "Open " + app.name + " and set your delivery address.",
-      "Search “Merle’s Schnitz”.",
-      "Add your schnitz, pick your sauce.",
-      "Check out. Get schnitzfaced."
-    ];
-    var ol = document.getElementById("app-steps");
-    ol.innerHTML = "";
-    steps.forEach(function (t, i) {
-      var li = document.createElement("li");
-      li.style.cssText = "display:flex;gap:20px;align-items:baseline;";
-      var n = document.createElement("span");
-      n.style.cssText = "flex:0 0 40px;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;";
-      n.textContent = String(i + 1).padStart(2, "0");
-      var s = document.createElement("span");
-      s.style.cssText = "font-size:20px;line-height:1.3;";
-      s.textContent = t;
-      li.appendChild(n); li.appendChild(s); ol.appendChild(li);
-    });
-    var cta = document.getElementById("app-cta");
-    cta.href = app.url;
-    cta.textContent = "Open " + app.name;
-  }
-  document.querySelectorAll("[data-app]").forEach(function (b) {
-    b.addEventListener("click", function () { setApp(b.getAttribute("data-app")); });
-  });
-  setApp("uber");
 
   // Delivery: suburb vote
   document.getElementById("vote-form").addEventListener("submit", function (e) {
