@@ -138,3 +138,12 @@ test("delivery items that aren't linked come with a suggestion", () => {
   assert.deepEqual(extra.uber_eats.map((c) => [c.name, c.suggestion]), [["Margherita", "PZ2001"], ["Prawn", null]]);
   assert.deepEqual(extra.mr_d, []);
 });
+
+test("Yoco is compared with the till price when a product has its own", () => {
+  const product = { sku: "PZ2001", brand: "tommy", name: "Margherita", family: null, option_label: null, kind: "item" as const, category: null,
+    xero_account: null, price: 125, till_price: 130, description: "", is_active: true };
+  const yoco = { brand: "tommy", yoco_id: "y1", kind: "variant", item_id: "i", sku: "PZ2001", name: "Margherita", option_label: null, category: null,
+    price: 125, is_available: true, is_deleted: false };
+  const [row] = menuCheck([product], [], [yoco], [], { xero: false, yoco: true }).rows;
+  assert.ok(row.issues.some((i) => i.system === "yoco" && i.text === "R125 in Yoco, R130 here for the till."));
+});

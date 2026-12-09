@@ -172,6 +172,9 @@ textarea.input { min-height: 88px; resize: vertical; }
 .kitchen-staff { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .kitchen-staff li { justify-content: space-between; border-bottom: 1px solid var(--shade); padding-bottom: 8px; }
 .kitchen-staff span { overflow-wrap: anywhere; min-width: 0; }
+/* Send prices to Yoco */
+.send-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.send-list .check { min-height: 36px; align-items: center; }
 /* Opening hours: a row a day */
 .hours-days { display: grid; grid-template-columns: minmax(9em, auto) auto auto auto; gap: 8px 12px; align-items: center; justify-content: start; }
 .hours-days .check { min-height: 40px; align-items: center; }
@@ -1792,9 +1795,10 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       loadProducts(loadSeq, true);
     } });
     var add = h("button", { class: "btn ghost", type: "button", text: "+ Add product", onclick: function () { openProduct(null, {}); } });
+    var send = d.products ? h("button", { class: "btn save", type: "button", text: "Send prices to Yoco", onclick: openSendYoco }) : null;
     box.appendChild(h("div", { class: "panel-top" }, [
       h("p", { class: "yoco-status", text: d.products ? plural(d.products, "product") + " · " + d.rows.filter(needsWork).length + " need attention" : "The product list is empty." }),
-      h("div", { class: "inline" }, [add, check])
+      h("div", { class: "inline" }, [add, check, send])
     ]));
 
     // Where each comparison comes from.
@@ -1811,7 +1815,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         var n = d.about.mrd[b].length;
         return h("span", {}, [i ? ", " : "", h("a", { href: "#" + b + "/settings", text: brandInfo(b).label }), n ? " " + plural(n, "item") : " no menu yet"]);
       }), [". It can't be read, so each brand's menu is typed in, in its Settings."]))])));
-    box.appendChild(h("p", { class: "section-note", text: "Every product's SKU is its Xero item code, and Yoco should use the same one. A higher price on Uber Eats or Mr D is fine; a lower one is marked. Nothing here changes Xero, Yoco, Uber Eats or Mr D." }));
+    box.appendChild(h("p", { class: "section-note", text: "The prices are set here. The website follows each product's price as soon as it's saved (for items linked to a Yoco size with the same SKU). The Yoco till gets its prices from Send prices to Yoco. Every product's SKU is its Xero item code, and Yoco should use the same one. A higher price on Uber Eats or Mr D is fine; a lower one is marked. Xero, Uber Eats and Mr D aren't changed from here yet." }));
 
     if (!d.products) {
       var fill = h("button", { class: "btn save", type: "button", text: "Fill from Xero", disabled: !d.sources.xero, onclick: function () {
@@ -1877,7 +1881,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         var st = systemState(r, s[0]);
         return h("div", { class: "pc-sys " + st.cls }, [h("span", { text: s[1] }), h("strong", { text: st.text })]);
       })),
-      h("div", { class: "prices" }, [h("div", {}, [h("span", { text: "Price" }), h("strong", { text: rand(p.price) })])]),
+      h("div", { class: "prices" }, [h("div", {}, [h("span", { text: "Price" }), h("strong", { text: rand(p.price) })]),
+        p.till_price != null ? h("div", {}, [h("span", { text: "Till" }), h("strong", { text: rand(p.till_price) })]) : null]),
       h("div", { class: "actions" }, [h("button", { class: "btn ghost", type: "button", text: "Edit", "aria-label": "Edit " + p.name, onclick: function () { openProduct(p); } })])
     ]);
   }
@@ -2008,6 +2013,82 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 
   // The product dialog, made once.
   var prodDlg = null;
+  // Send prices to Yoco: what the till would change, with a tick for each, then sends the ticked ones through the
+  // prices function. Yoco replaces an item whole, so each is read back and checked; the result says which didn't go.
+  var sendDlg = null;
+  async function pricesCall(action, extra) {
+    var res = await db.functions.invoke("prices", { body: Object.assign({ action: action }, extra || {}) });
+    if (res.error) {
+      var detail = null;
+      try { detail = await res.error.context.json(); } catch (e) {}
+      throw new Error((detail && detail.error) || "Couldn't reach the server. Try again in a moment.");
+    }
+    if (!res.data || !res.data.ok) throw new Error((res.data && res.data.error) || "That didn't work. Try again.");
+    return res.data;
+  }
+
+  function openSendYoco() {
+    if (sendDlg) sendDlg.remove();
+    var out = h("div", { class: "body" }, [h("p", { text: "Comparing the product list with Yoco…" })]);
+    var err = h("p", { class: "msg err", role: "alert", hidden: true });
+    var go = h("button", { class: "btn save", type: "submit", text: "Send to Yoco", disabled: true });
+    var ticks = [];
+    function draw(res) {
+      out.textContent = "";
+      ticks = [];
+      if (!res.changes.length) out.appendChild(h("p", { text: "Yoco already has every price from the list." }));
+      else {
+        out.appendChild(h("p", { class: "hint", text: "These change on the Yoco till as soon as they're sent. Untick any to leave alone." }));
+        out.appendChild(h("ul", { class: "send-list" }, res.changes.map(function (c) {
+          var box = h("input", { type: "checkbox", checked: true, value: c.sku, onchange: count });
+          ticks.push(box);
+          return h("li", {}, [h("label", { class: "check" }, [box, h("span", {}, [h("span", { class: "tag", text: c.sku }), " " + c.name + ": " + rand(c.from) + " → " + rand(c.to)])])]);
+        })));
+      }
+      if (res.problems.length) {
+        out.appendChild(h("details", {}, [h("summary", { text: "Can't be sent (" + res.problems.length + ")" }),
+          h("ul", {}, res.problems.map(function (p) { return h("li", { text: p.sku + " " + p.name + ": " + p.text }); }))]));
+      }
+      count();
+    }
+    function count() {
+      var n = ticks.filter(function (t) { return t.checked; }).length;
+      go.disabled = !n;
+      go.textContent = n ? "Send " + plural(n, "price") + " to Yoco" : "Send to Yoco";
+    }
+    function load() {
+      pricesCall("yoco_preview").then(draw).catch(function (e) { out.textContent = ""; err.textContent = e.message; err.hidden = false; });
+    }
+    var form = h("form", { class: "dlg", method: "dialog", novalidate: true, onsubmit: function (e) {
+      e.preventDefault();
+      var skus = ticks.filter(function (t) { return t.checked; }).map(function (t) { return t.value; });
+      if (!skus.length) return;
+      err.hidden = true;
+      go.disabled = true;
+      go.textContent = "Sending…";
+      pricesCall("yoco_send", { skus: skus }).then(function (res) {
+        var bad = res.results.filter(function (r) { return r.error; });
+        var sent = res.results.length - bad.length;
+        out.textContent = "";
+        out.appendChild(h("p", { text: (sent ? plural(sent, "price") + " sent to Yoco." : "Nothing was sent.") + (res.left ? " " + plural(res.left, "more") + " to go: send again." : "") }));
+        if (bad.length) out.appendChild(h("ul", {}, bad.map(function (r) { return h("li", { text: r.sku + " " + r.name + ": " + r.error }); })));
+        go.textContent = "Check again";
+        go.disabled = false;
+        go.onclick = function (ev) { ev.preventDefault(); go.onclick = null; out.replaceChildren(h("p", { text: "Comparing the product list with Yoco…" })); load(); };
+        toast(sent ? plural(sent, "price") + " sent to Yoco." : "Nothing was sent to Yoco.", !!bad.length);
+        loadProducts(loadSeq, false);
+      }).catch(function (e) { err.textContent = e.message; err.hidden = false; count(); });
+    } }, [
+      h("header", {}, [h("h2", { text: "Send prices to Yoco" }), h("button", { class: "btn ghost", type: "button", text: "Close", onclick: function () { sendDlg.close(); } })]),
+      out, err,
+      h("footer", {}, [h("div", { class: "right" }, [go])])
+    ]);
+    sendDlg = h("dialog", {}, [form]);
+    document.body.appendChild(sendDlg);
+    sendDlg.showModal();
+    load();
+  }
+
   function openProduct(p, preset) {
     var isNew = !p;
     var v = p || Object.assign({ sku: "", brand: pcBrand === "all" ? "?" : pcBrand === "shared" ? null : pcBrand, name: "", family: null, option_label: null, kind: "item", category: null, xero_account: null, price: null, description: "", is_active: true }, preset || {});
@@ -2058,7 +2139,12 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         field("account", "Xero sales account", h("input", { class: "input", value: v.xero_account || "", list: "p-accounts", inputmode: "numeric" }), "200 pizza, 201 pasta, 202 shawarma, 203 other food, 230 coffee, 231 cold drinks."),
         accounts
       ]),
-      h("div", { class: "fld" }, [h("label", { for: "p-price", text: "Price (VAT included)" }), h("div", { class: "money" }, [(f.price = h("input", { class: "input", id: "p-price", type: "number", inputmode: "decimal", min: "0", step: "0.01", value: v.price == null ? "" : Number(v.price) }))])]),
+      h("div", { class: "brand-fields" }, [
+        h("div", { class: "fld" }, [h("label", { for: "p-price", text: "Price (VAT included)" }), h("div", { class: "money" }, [(f.price = h("input", { class: "input", id: "p-price", type: "number", inputmode: "decimal", min: "0", step: "0.01", value: v.price == null ? "" : Number(v.price) }))]),
+          h("p", { class: "hint", text: "What the website charges, straight away when saved. The till too, unless it has its own." })]),
+        h("div", { class: "fld" }, [h("label", { for: "p-till", text: "Till price (Yoco), if different" }), h("div", { class: "money" }, [(f.till = h("input", { class: "input", id: "p-till", type: "number", inputmode: "decimal", min: "0", step: "0.01", value: v.till_price == null ? "" : Number(v.till_price) }))]),
+          h("p", { class: "hint", text: "Blank: the same as the price. Yoco gets it from Send prices to Yoco." })])
+      ]),
       field("desc", "Description on Xero invoices", h("input", { class: "input", value: v.description || "" })),
       h("label", { class: "check" }, [(f.active = h("input", { type: "checkbox", checked: v.is_active !== false })), h("span", {}, ["In use", h("small", { text: "Untick for something no longer sold. It stays in the list, but isn't checked." })])]),
       linkedItems(isNew ? null : v.sku),
@@ -2079,16 +2165,19 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       var sku = f.sku.value.trim().toUpperCase();
       var fam = f.family.value.trim(), opt = f.option.value.trim();
       var price = f.price.value.trim();
+      var till = f.till.value.trim();
       var account = f.account.value.trim();
       if (!SKU_PATTERN.test(sku)) return fail("The SKU should be letters, numbers or dashes, up to 25 characters, like PZ2001.");
       if (!f.name.value.trim()) return fail("Give the product a name.");
       if (f.brand.value === "?") return fail("Choose whose product it is.");
       if (!fam !== !opt) return fail("Fill in both the item and its size or type, or neither.");
       if (price && !(Number(price) >= 0)) return fail("The price should be a number.");
+      if (till && !(Number(till) >= 0)) return fail("The till price should be a number.");
       if (account && !/^[0-9][0-9 -]{0,9}$/.test(account)) return fail("The Xero sales account is its code, like 200.");
       var data = {
         brand: f.brand.value || null, name: f.name.value.trim(), family: fam || null, option_label: opt || null, kind: f.kind.value,
         category: f.category.value.trim() || null, xero_account: account || null, price: price === "" ? null : Number(price),
+        till_price: till === "" || Number(till) === Number(price) ? null : Number(till),
         description: f.desc.value.trim(), is_active: f.active.checked
       };
       save.disabled = true;
