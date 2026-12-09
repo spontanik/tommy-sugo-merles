@@ -99,5 +99,33 @@
       .catch(function () { return false; });
   }
 
-  window.Circuit = { label: label, today: today, fill: fill };
+  // The soonest event that hasn't ended, or null (none, or the table can't be read).
+  function next() {
+    var conf = window.SITE_SUPABASE || {};
+    if (!conf.url || !conf.key || /YOUR-/.test(conf.url + conf.key)) return Promise.resolve(null);
+    var q = conf.url.replace(/\/$/, "") + "/rest/v1/circuit_events?select=name,starts_on,ends_on,venue" +
+      "&is_hidden=is.false&last_day=gte." + today() + "&order=starts_on,name&limit=1";
+    return fetch(q, { headers: { apikey: conf.key, Authorization: "Bearer " + conf.key } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (rows) { return rows[0] || null; })
+      .catch(function () { return null; });
+  }
+
+  // A pickup choice for the truck (option[data-truck]) names its next event, and is offered only when there is one (it's removed otherwise).
+  function truckOption(opt) {
+    opt = opt || document.querySelector("option[data-truck]");
+    if (!opt) return Promise.resolve(null);
+    return next().then(function (ev) {
+      if (ev) {
+        opt.textContent = "The truck at " + ev.name + ", " + label(ev.starts_on, ev.ends_on);
+        opt.hidden = false;
+        opt.disabled = false;
+      } else if (opt.parentNode) {
+        opt.parentNode.removeChild(opt); // no event coming up: nowhere to collect from the truck
+      }
+      return ev;
+    });
+  }
+
+  window.Circuit = { label: label, today: today, fill: fill, next: next, truckOption: truckOption };
 })();
