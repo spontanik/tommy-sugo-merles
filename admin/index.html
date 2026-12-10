@@ -983,7 +983,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     if (o.status === "preparing" && !linked) act("Ready for collection", "", "set_status", { status: "ready" });
     var platform = o.channel && o.channel !== "website";
     if (o.status === "ready" && platform) act("Picked up by the driver", "", "collect", null, "Order #" + o.number + " collected.");
-    if (o.status === "ready" && !platform) {
+    // A test order has no customer to ask for a code.
+    if (o.status === "ready" && !platform && o.payment_mode === "test") act("Mark collected (test)", "", "collect", null, "Order #" + o.number + " collected.");
+    if (o.status === "ready" && !platform && o.payment_mode !== "test") {
       var codeId = "code-" + o.id;
       var input = h("input", { class: "input", id: codeId, inputmode: "numeric", autocomplete: "off", maxlength: "4", placeholder: "0000", "data-code-for": o.id, value: ordersCodes[o.id] || "",
         oninput: function () { ordersCodes[o.id] = this.value; } });
