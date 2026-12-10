@@ -158,6 +158,20 @@ nav.main { gap: 4px 16px; }
 .bunting-drop { background-position: left 0 top 16px; }
 /* The seal hangs half above the frame, so the frame starts at: flags (16px drop + 44px) + a 32px gap + half the seal. */
 .frame-section.bunting-drop { padding-top: calc(16px + 44px + 32px + clamp(112px, 36vw, 176px) / 2); }
+/* The home hero always shows its whole frame on the first screen. js/hero-fit.js sets --fit (1 = full size, less on
+   a short screen) and everything that gives the frame its height scales by it. Without the script nothing changes. */
+.fit-screen { --fit: 1; }
+.fit-screen.bunting-drop { padding-top: calc(16px + 44px + 32px * var(--fit) + clamp(112px, 36vw, 176px) * var(--fit) / 2); }
+.fit-screen .frame { --seal: calc(clamp(112px, 36vw, 176px) * var(--fit)); gap: calc(20px * var(--fit)); padding-top: calc(var(--seal) / 2 + 40px * var(--fit)); padding-bottom: calc(72px * var(--fit)); }
+.fit-screen .poster-xl { font-size: calc(clamp(48px, 8.5vw, 104px) * var(--fit)); }
+.fit-screen .lede { font-size: max(15px, calc(20px * var(--fit))); }
+.fit-screen .bar { height: max(4px, calc(8px * var(--fit))); }
+/* A phone on its side has very little height: the flags go, the buttons slim down and the small print gets smaller. */
+@media (max-height: 500px) {
+  .fit-screen.bunting-drop { background-image: none; padding-top: calc(12px + clamp(112px, 36vw, 176px) * var(--fit) / 2); }
+  .fit-screen .btn { min-height: 40px; font-size: 15px; }
+  .fit-screen .lede { font-size: max(13px, calc(20px * var(--fit))); max-width: none; }
+}
 
 /* SealPanel: one per view, a flat sauce block with the seal breaking its top edge */
 .seal-panel { position: relative; background: var(--sauce); color: var(--on-sauce); padding: 96px 40px 48px; display: flex; flex-direction: column; gap: 16px; align-items: flex-start; margin-top: 64px; }
@@ -371,7 +385,7 @@ html[data-shop-open] .shop-soon { display: none; }
 
 <!-- HOME -->
 <main data-view="home">
-  <section class="frame-section section bunting bunting-drop" style="padding-bottom: 48px;">
+  <section class="frame-section fit-screen section bunting bunting-drop" style="padding-bottom: 48px;">
     <div class="wrap">
       <div class="frame center">
         <!-- The seal, drawn so js/tommy-intro.js can build it from falling pizza slices. Without the script it's just the seal. -->
@@ -1083,5 +1097,6 @@ window.ORDER_COPY = {
 })();
 </script>
 
+<script src="js/hero-fit.js"></script>
 <script src="js/tommy-intro.js"></script>
 </body></html>

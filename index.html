@@ -63,8 +63,6 @@ a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 @media (max-width: 820px) { .merles .logo { height: 160px; } }
 .merles .btn { background: var(--black); color: var(--paper); border: 3px solid var(--black); font-family: var(--merles-sans); font-weight: 800; font-size: 15px; letter-spacing: 0.08em; }
 .merles .btn:hover { background: var(--paper); color: var(--black); }
-/* Not a link: outlined instead of filled, and nothing happens on hover. */
-.merles .btn.soon, .merles .btn.soon:hover { background: var(--paper); color: var(--black); cursor: default; }
 
 /* The bottom row, half the doors' height or less: two separate squares that checkerboard with the doors above.
    Events, Trucks & Catering (left) wears Merle's colours, under Tommy Sugo's door; The Shop (right) wears Tommy Sugo's,
@@ -197,9 +195,7 @@ a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
     <img class="logo" src="merles-logo.svg" alt="Merle's Schnitz, Around the Corner">
     <h1 id="merles-h"><span class="line">Let's get</span> <span class="line">schnitzfaced.</span></h1>
     <p class="lede">Proper chicken schnitz from a delivery kitchen. No counter, no queue, straight to your door.</p>
-    <!-- Not open to the public yet, so no way in from here: back to
-         <a class="btn" href="merles-schnitz.html" data-site="merles">Enter Merle's</a> when it opens. -->
-    <span class="btn soon">Coming Soon</span>
+    <a class="btn" href="merles-schnitz.html" data-site="merles">Enter Merle's</a>
   </section>
 </main>
 
