@@ -125,9 +125,9 @@ test("delivery menus: matched by code or by link, and only a lower price needs a
   assert.deepEqual(check([]).rows[0].issues, []);
   const byCode = check([channel({ code: "PZ2001" })]);
   assert.deepEqual(byCode.rows[0].uber_eats.map((c) => c.id), [1]);
-  assert.deepEqual(byCode.rows[0].issues, [{ system: "uber_eats", level: "note", text: "R130 on Uber Eats, R125 here." }]);
+  assert.deepEqual(byCode.rows[0].issues, [{ system: "uber_eats", level: "note", text: "Margherita: R130 on Uber Eats, R125 here." }]);
   const linked = check([channel({ id: 2, channel: "mr_d", sku: "PZ2001", price: 110 })]);
-  assert.deepEqual(linked.rows[0].issues, [{ system: "mr_d", level: "differs", text: "R110 on Mr D, less than R125 here." }]);
+  assert.deepEqual(linked.rows[0].issues, [{ system: "mr_d", level: "differs", text: "Margherita: R110 on Mr D, less than R125 here." }]);
   // Uber items whose price is in their choices have none of their own.
   assert.deepEqual(check([channel({ code: "PZ2001", price: 0 })]).rows[0].issues, []);
 });
@@ -154,6 +154,10 @@ test("Uber Eats is held to the product's own Uber price, higher or lower", () =>
   const on = (price: number) => [{ channel: "uber_eats", store_id: "s", item_id: "i", sku: "PZ2001", name: "Margherita", price } as unknown as ChannelItem];
   const issues = (price: number) => menuCheck([product], [], [], on(price), { xero: false, yoco: false }).rows[0].issues.filter((i) => i.system === "uber_eats");
   assert.equal(issues(150).length, 0);
-  assert.equal(issues(160)[0].text, "R160 on Uber Eats, R150 set here for Uber Eats.");
+  assert.equal(issues(160)[0].text, "Margherita: R160 on Uber Eats, R150 set here for Uber Eats.");
+  // With the store's name, and each item's, when two on one store carry the product's code.
+  const two = [{ ...on(215)[0], name: "Double" }, { ...on(119)[0], item_id: "j" }];
+  const named = menuCheck([product], [], [], two, { xero: false, yoco: false }, new Map([["s", "Test Store"]])).rows[0].issues.filter((i) => i.system === "uber_eats");
+  assert.deepEqual(named.map((i) => i.text), ["Test Store, Double: R215 on Uber Eats, R150 set here for Uber Eats.", "Test Store, Margherita: R119 on Uber Eats, R150 set here for Uber Eats."]);
   assert.equal(issues(140)[0].level, "differs");
 });

@@ -198,6 +198,8 @@ export function menuCheck(
   yocoRows: YocoRow[],
   channelItems: ChannelItem[],
   sources: Sources,
+  // store_id to the store's name, so a line about a delivery menu can say whose it is.
+  storeNames = new Map<string, string>(),
 ) {
   const xeroByCode = new Map(xero.map((x) => [x.code, x]));
   const yoco = uniqueYoco(yocoRows).filter((r) => !r.is_deleted);
@@ -206,6 +208,9 @@ export function menuCheck(
   const known = new Set(products.map((p) => p.sku));
   // An item on a delivery menu is the product an admin linked it to, or the one whose SKU it carries.
   const productOf = (c: ChannelItem) => c.sku ?? (c.code && known.has(c.code) ? c.code : null);
+
+  // Which store and which of its items a line is about: a product can be on several stores, and twice on one.
+  const where = (c: ChannelItem) => [storeNames.get(c.store_id), c.name].filter(Boolean).join(", ") + ": ";
 
   const rows: CheckRow[] = products.filter((p) => p.is_active).map((p) => {
     const issues: Issue[] = [];
@@ -252,18 +257,18 @@ export function menuCheck(
     // With its own Uber Eats price, Uber should have exactly that.
     for (const c of p.uber_price != null ? uber_eats : []) {
       if (c.price && priceDiffers(p.uber_price, c.price)) {
-        issues.push({ system: c.channel, level: "differs", text: `${rands(c.price)} on ${CHANNELS[c.channel]}, ${rands(p.uber_price)} set here for Uber Eats.` });
+        issues.push({ system: c.channel, level: "differs", text: `${where(c)}${rands(c.price)} on ${CHANNELS[c.channel]}, ${rands(p.uber_price)} set here for Uber Eats.` });
       }
     }
     for (const c of p.mrd_price != null ? mr_d : []) {
       if (c.price && priceDiffers(p.mrd_price, c.price)) {
-        issues.push({ system: c.channel, level: "differs", text: `${rands(c.price)} on ${CHANNELS[c.channel]}, ${rands(p.mrd_price)} set here for Mr D.` });
+        issues.push({ system: c.channel, level: "differs", text: `${where(c)}${rands(c.price)} on ${CHANNELS[c.channel]}, ${rands(p.mrd_price)} set here for Mr D.` });
       }
     }
     for (const c of [...(p.uber_price != null ? [] : uber_eats), ...(p.mrd_price != null ? [] : mr_d)]) {
       if (!c.price || !priceDiffers(p.price, c.price)) continue;
       const less = c.price < p.price!;
-      issues.push({ system: c.channel, level: less ? "differs" : "note", text: `${rands(c.price)} on ${CHANNELS[c.channel]}, ${less ? "less than " : ""}${rands(p.price)} here.` });
+      issues.push({ system: c.channel, level: less ? "differs" : "note", text: `${where(c)}${rands(c.price)} on ${CHANNELS[c.channel]}, ${less ? "less than " : ""}${rands(p.price)} here.` });
     }
     return { sku: p.sku, product: p, xero: x, yoco: ys, uber_eats, mr_d, issues };
   });

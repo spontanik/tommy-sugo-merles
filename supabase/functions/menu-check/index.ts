@@ -62,6 +62,7 @@ Deno.serve(async (req) => {
           yoco.map((y) => ({ ...y, price: num(y.price) })),
           channelItems.map((c) => ({ ...c, price: num(c.price) })),
           sources,
+          new Map((stores.data ?? []).map((u) => [u.store_id, u.name])),
         );
         const menuOf = (channel: string, storeId: string) => channelItems.filter((c) => c.channel === channel && c.store_id === storeId);
         return reply({
