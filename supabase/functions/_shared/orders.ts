@@ -220,3 +220,41 @@ export async function sendNewOrderNotice(db: SupabaseClient, order: Order) {
     console.warn(JSON.stringify({ order: order.id, outcome: "new-order email not sent", reason: (e as Error).message }));
   }
 }
+
+// Tells us money came in for an order that can't take it: staff had cancelled it, or it was already paid for. Nothing
+// else notices this, so without the email the customer has paid and nobody knows. Never throws.
+export async function sendRefundNotice(db: SupabaseClient, order: Order, payment: { id: string; amount: number }, why: string) {
+  try {
+    const paid = rand(payment.amount / 100);
+    const rows: [string, string][] = [
+      ["Order", `#${order.number} (${shopName(order)})`],
+      ["Customer", order.customer_name],
+      ["Email", order.customer_email],
+      ...(order.customer_phone ? [["Cell", order.customer_phone] as [string, string]] : []),
+      ["Paid", `${paid} by Yoco`],
+      ["Yoco payment", payment.id],
+      ["Why", why],
+    ];
+    await sendEmail(db, accountOf(order.brand), {
+      to: STAFF_INBOX,
+      reply_to: order.customer_email,
+      subject: `Refund needed: ${paid} paid for order #${order.number}, ${order.customer_name}`,
+      text: [
+        `A payment of ${paid} came in for order #${order.number}, but the order wasn't confirmed.`,
+        "",
+        ...rows.map(([k, v]) => `${k}: ${v}`),
+        "",
+        "The customer has not been sent a collection code. Refund the payment in Yoco, or contact the customer.",
+      ].join("\n"),
+      html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#000;max-width:520px">
+<h1 style="font-size:22px;margin:0 0 16px">Refund needed: order #${order.number}</h1>
+<p style="margin:0 0 16px">A payment of ${paid} came in, but the order wasn't confirmed.</p>
+<table style="border-collapse:collapse;margin:0 0 16px">${rows.map(([k, v]) =>
+        `<tr><td style="padding:2px 16px 2px 0;color:#555;vertical-align:top">${k}</td><td style="padding:2px 0">${escapeHtml(v)}</td></tr>`).join("")}</table>
+<p style="margin:0">The customer has not been sent a collection code. Refund the payment in Yoco, or contact the customer.</p>
+</div>`,
+    });
+  } catch (e) {
+    console.error(JSON.stringify({ order: order.id, outcome: "refund email not sent", reason: (e as Error).message }));
+  }
+}

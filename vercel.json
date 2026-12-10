@@ -4,7 +4,12 @@
     {
       "src": "/(.*)",
       "headers": {
-        "X-Robots-Tag": "noindex, nofollow"
+        "X-Robots-Tag": "noindex, nofollow",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": "frame-ancestors 'self'",
+        "Strict-Transport-Security": "max-age=63072000; includeSubDomains"
       },
       "continue": true
     },

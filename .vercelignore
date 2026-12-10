@@ -3,3 +3,10 @@
 docs/
 supabase/
 README.md
+scripts/
+.mcp.json
+.gitignore
+images/events/SOURCES.txt
+# Working pages, not linked from the site.
+intro-preview.html
+coming-soon.html

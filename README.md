@@ -171,11 +171,11 @@ location for recording sales.
 
 Website orders are paid through **Yoco Checkout**. Its secret key (`sk_test` or `sk_live`) is saved in Both brands,
 **Settings**, under **Website Payments (Yoco Checkout)**: a different key from the Yoco API key at the top of that page.
-**PayFast** is optional: while its details are saved there (merchant ID, merchant key, passphrase, and sandbox or live),
-website orders are paid through PayFast instead. `orders.payment_provider` records who took each payment.
+`orders.payment_provider` records who took each payment (older test orders include some paid through PayFast, which
+is no longer used).
 
-1. `order-create` prices the cart again from the database, saves the order as awaiting payment, and sends the customer to Yoco Checkout, or to PayFast with a signed payment link (`_shared/payfast.ts`) while PayFast's details are saved.
-2. `payfast-notify` confirms a PayFast payment: the signature must match, PayFast must confirm it sent the notification, and the amount must be the order's total. Only this moves an order on: the customer returning to the site proves nothing. It emails the customer their link and collection code. PayFast orders aren't recorded in Yoco. Deployed with `verify_jwt` off, like the other order functions. (`yoco-payment-webhook` does the same for Yoco Checkout orders, and records live ones in Yoco.)
+1. `order-create` prices the cart again from the database, saves the order as awaiting payment, and sends the customer to Yoco Checkout. It refuses a flood: orders started in ten minutes are capped per address, per email and overall (`_shared/rate-limit.ts`, counted in `request_hits`). `site-message` caps the website's forms the same way.
+2. `yoco-payment-webhook` confirms a payment: Yoco's signature must match and the amount must be the order's total. Only this moves an order on: the customer returning to the site proves nothing. It emails the customer their link and collection code, and records live orders in Yoco. If money comes in for an order staff had cancelled, or one already paid for, it emails us "Refund needed" instead. Deployed with `verify_jwt` off, like the other order functions.
 3. `order.html` is the customer's page, reached by a private link. It shows the code and the order's progress.
 4. The **Orders** tab in the admin moves an order through Preparing and Ready. Marking it collected needs the customer's code, which staff can't see.
 

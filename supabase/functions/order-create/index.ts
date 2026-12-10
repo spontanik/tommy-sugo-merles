@@ -1,19 +1,23 @@
 // Called by the checkout on a brand page. Public, so nothing from the request is trusted: prices come from the database.
 // Deploy with verify_jwt off. Saves the order as awaiting payment, reserves its counted shop items, and returns the
-// payment page: PayFast's when the paying account has PayFast set up, otherwise Yoco Checkout's. The reservation holds
-// until the order is paid, cancelled, or left unpaid for UNPAID_MINUTES.
+// Yoco Checkout payment page. The reservation holds until the order is paid, cancelled, or left unpaid for
+// UNPAID_MINUTES. Because each call costs a checkout and a reservation, callers are limited (see ORDER_LIMITS).
 // A signed-in customer sends their session as the Authorization bearer, and the order is linked to their account.
 // Without one (or if it has run out) the order is placed without an account, as before.
 // One order can hold both brands (each line says its brand), collected from the one kitchen and paid in one go through
 // Tommy Sugo's account. body.brand is the page it came from: "tommy", "merles", or "both" (the combined shop).
 import { adminClient, BRANDS, getSecret } from "../_shared/yoco.ts";
 import { OrderError, priceOrder, type RequestedLine } from "../_shared/order-pricing.ts";
-import { accountOf, BRAND_NAMES, checkoutFetch, CORS, getPayfast, orderLink, reply, shopName, siteUrl } from "../_shared/orders.ts";
-import { checkoutUrl, PAYFAST_MIN_CENTS, signedCheckoutQuery, splitName } from "../_shared/payfast.ts";
+import { accountOf, BRAND_NAMES, checkoutFetch, CORS, orderLink, reply, siteUrl } from "../_shared/orders.ts";
+import { callerAddress, hashed, withinLimits } from "../_shared/rate-limit.ts";
 import { closedMessage, shopClosedMessage } from "../_shared/store-hours.ts";
 
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
 const YOCO_MIN_CENTS = 200; // Yoco doesn't accept less
+// Orders started in LIMIT_MINUTES: by one address, for one email, and by everyone together. Far above what real
+// customers do; a flood past them is refused before it reaches Yoco or the stock.
+const LIMIT_MINUTES = 10;
+const ORDER_LIMITS = { address: 8, email: 5, all: 60 };
 const UNPAID_MINUTES = 30; // an unpaid order's stock is released after this (also in the expire-unpaid-orders job)
 const clean = (value: unknown, max: number) => String(value ?? "").trim().slice(0, max);
 
@@ -55,9 +59,8 @@ Deno.serve(async (req) => {
     ? (await db.auth.getUser(bearer).catch(() => null))?.data?.user?.id ?? null
     : null;
   try {
-    const payfast = await getPayfast(db, accountOf(brand));
-    const key = payfast ? null : await getSecret(db, accountOf(brand), "checkout_key");
-    if (!payfast && !key) return reply({ ok: false, error: "Online payments aren't switched on yet. Please order in person or call us." });
+    const key = await getSecret(db, accountOf(brand), "checkout_key");
+    if (!key) return reply({ ok: false, error: "Online payments aren't switched on yet. Please order in person or call us." });
 
     // Each brand with something from its menu in the order has to be taking orders: within its opening hours and
     // switched on. Anything from the Shop needs the Shop's own switch on instead. The page hides the buttons when it
@@ -86,11 +89,18 @@ Deno.serve(async (req) => {
     ]);
     if (menu.error || shop.error) throw new Error("Couldn't read the menu.");
     const { lines, totalCents } = priceOrder(requested, menu.data, shop.data, pageBrand);
-    const minCents = payfast ? PAYFAST_MIN_CENTS : YOCO_MIN_CENTS;
-    if (totalCents < minCents) throw new OrderError(`Online orders need to be at least R${minCents / 100}.`);
+    if (totalCents < YOCO_MIN_CENTS) throw new OrderError(`Online orders need to be at least R${YOCO_MIN_CENTS / 100}.`);
+
+    // Only an order that would otherwise go ahead counts towards the limits.
+    const allowed = await withinLimits(db, "order", LIMIT_MINUTES, [
+      { who: await hashed("address:" + callerAddress(req.headers)), max: ORDER_LIMITS.address },
+      { who: await hashed("email:" + email), max: ORDER_LIMITS.email },
+      { who: "all", max: ORDER_LIMITS.all },
+    ]);
+    if (!allowed) return reply({ ok: false, error: "We're getting a lot of orders right now. Please wait a few minutes and try again." });
 
     // A test setup can return to a local copy of the site, so checkout can be tried before it's published.
-    const isTest = payfast ? payfast.mode === "sandbox" : key!.startsWith("sk_test");
+    const isTest = key.startsWith("sk_test");
     const base = isTest && LOCAL.test(String(body.returnBase)) ? body.returnBase : siteUrl(brands.length > 1 ? "both" : brand);
     const accessToken = randomHex(32);
     const { data: order, error } = await db.from("orders").insert({
@@ -104,7 +114,7 @@ Deno.serve(async (req) => {
       collect_from: clean(body.collectFrom, 200) || null,
       total: totalCents / 100,
       customer_id: customerId,
-      payment_provider: payfast ? "payfast" : "yoco",
+      payment_provider: "yoco",
       payment_mode: isTest ? "test" : "live",
     }).select("id, number").single();
     if (error) throw new Error("Couldn't save your order.");
@@ -125,26 +135,7 @@ Deno.serve(async (req) => {
 
     try {
       const link = orderLink(accessToken, base);
-      if (payfast) {
-        const { first, last } = splitName(name);
-        const url = checkoutUrl(payfast.mode, signedCheckoutQuery({
-          merchant_id: payfast.merchantId,
-          merchant_key: payfast.merchantKey,
-          return_url: link,
-          cancel_url: `${link}&paid=cancelled`,
-          notify_url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/payfast-notify`,
-          name_first: first.slice(0, 100),
-          name_last: last.slice(0, 100),
-          email_address: email.slice(0, 100),
-          m_payment_id: order.id,
-          amount: (totalCents / 100).toFixed(2),
-          item_name: `${shopName({ brand, brands })} order #${order.number}`.slice(0, 100),
-          item_description: lines.map((l) => `${l.qty} × ${l.name}`).join(", ").slice(0, 255),
-        }, payfast.passphrase));
-        await db.from("orders").update({ checkout_url: url }).eq("id", order.id);
-        return reply({ ok: true, redirectUrl: url });
-      }
-      const checkout = await checkoutFetch(key!, "/checkouts", {
+      const checkout = await checkoutFetch(key, "/checkouts", {
         method: "POST",
         headers: { "Idempotency-Key": order.id },
         body: JSON.stringify({

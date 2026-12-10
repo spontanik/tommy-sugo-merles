@@ -2,7 +2,7 @@
 // carry a valid signature. This, not the customer's return to the site, is what confirms an order.
 import { adminClient, BRANDS, getSecret } from "../_shared/yoco.ts";
 import { verifyWebhook } from "../_shared/yoco-catalogue.ts";
-import { brandsPaidThrough, recordInYoco, sendOrderEmail, sendNewOrderNotice } from "../_shared/orders.ts";
+import { brandsPaidThrough, recordInYoco, sendOrderEmail, sendNewOrderNotice, sendRefundNotice } from "../_shared/orders.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Use POST.", { status: 405 });
@@ -62,6 +62,20 @@ Deno.serve(async (req) => {
       await sendOrderEmail(db, paid);
       await sendNewOrderNotice(db, paid);
       if (paid.payment_mode === "live") await recordInYoco(db, paid);
+    }
+    if (!paid) {
+      // Nothing moved on. Either this is a repeat of a payment we already have, or money has come in for an order
+      // that can't take it: staff cancelled it while its pay link was still open, or it was paid for twice.
+      const { data: now, error: readError } = await db.from("orders").select("*").eq("id", order.id).single();
+      if (readError) throw new Error("Couldn't read the order.");
+      if (now.payment_id !== payment.id) {
+        const why = now.status === "cancelled" ? "Staff cancelled this order before it was paid." : "This order had already been paid for.";
+        // Kept on a cancelled order so a repeat of this event is recognised above and doesn't email again.
+        if (!now.payment_id) await db.from("orders").update({ payment_id: payment.id }).eq("id", order.id).is("payment_id", null);
+        console.error(JSON.stringify({ event: event.id, order: order.id, outcome: "needs refund", payment: payment.id, status: now.status }));
+        await sendRefundNotice(db, now, payment, why);
+        return new Response("ok");
+      }
     }
     console.log(JSON.stringify({ event: event.id, order: order.id, outcome: paid ? "confirmed" : "already confirmed" }));
     return new Response("ok");
