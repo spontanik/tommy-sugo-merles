@@ -253,20 +253,35 @@ async function stores(db: Db) {
     // 'infinity' comes back as text: off until it's switched on.
     offUntil: b.off_until && Number.isFinite(Date.parse(b.off_until)) ? b.off_until : null,
   }));
-  return reply({ ok: true, website, uber });
+  return reply({ ok: true, website, uber, shop: { open: await shopOpen(db) } });
+}
+
+// The Shop's own switch (public.shop_ordering): one for both brands, apart from the menus. Off if it can't be read.
+async function shopOpen(db: Db): Promise<boolean> {
+  const { data } = await db.from("shop_ordering").select("open").maybeSingle();
+  return data?.open === true;
 }
 
 // Switches online ordering on or off: one brand's website or Uber Eats store, a whole brand, or everything (no brand).
 // Off lasts until the brand's next opening, when it comes back by itself. With no hours set, the website stays off
 // until it's switched on, and Uber Eats until midnight.
+// The website switch is the brand's menu. The Shop has its own (channel "shop"): it stays as it's set, and switching a
+// brand or everything leaves it alone.
 // Uber is asked about each store in turn; one that fails doesn't stop the rest, and the reply lists what failed.
 async function switchStores(db: Db, userId: string, body: Record<string, unknown>) {
   const open = body.open === true;
   const brand = body.brand == null ? null : String(body.brand);
   if (brand !== null && !BRANDS.includes(brand)) throw new KitchenError("Choose Tommy Sugo or Merle's.");
   const channel = body.channel == null ? null : String(body.channel);
-  if (channel !== null && !["website", "uber_eats"].includes(channel)) throw new KitchenError("Choose the website or Uber Eats.");
+  if (channel !== null && !["website", "uber_eats", "shop"].includes(channel)) throw new KitchenError("Choose the website, Uber Eats or the Shop.");
   const storeId = body.storeId == null ? null : String(body.storeId);
+
+  if (channel === "shop") {
+    const { error } = await db.from("shop_ordering").upsert({ id: true, open, updated_at: new Date().toISOString(), updated_by: userId }, { onConflict: "id" });
+    if (error) throw new Error("Couldn't switch the Shop: " + error.message);
+    console.log(JSON.stringify({ action: "switch", open, channel, by: userId }));
+    return reply({ ok: true, problems: [] });
+  }
 
   const brands = (await orderingNow(db)).filter((b) => brand === null || b.brand === brand);
   const problems: string[] = [];

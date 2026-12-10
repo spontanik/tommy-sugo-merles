@@ -647,9 +647,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   }
 
   // ---------- Stores: online ordering on and off ----------
-  // Each brand's website, its Uber Eats stores linked to this screen, and Mr D. The button in the bar says when one is
-  // switched off. Mr D can't be switched from here yet.
-  var stores = { website: [], uber: [], timer: null, busy: false };
+  // Each brand's menu on the website, its Uber Eats stores linked to this screen, and Mr D. The button in the bar says
+  // when one is switched off. Mr D can't be switched from here yet.
+  // The Shop (frozen pizza and schnitz, the sauces, from both brands) has one switch of its own, last in the list. It
+  // stays as it's set, the all on / all off buttons leave it alone, and it isn't counted on the button in the bar.
+  var stores = { website: [], uber: [], shop: null, timer: null, busy: false };
 
   async function loadStores() {
     clearTimeout(stores.timer);
@@ -659,6 +661,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       if (state.user !== user) return;
       stores.website = res.website;
       stores.uber = res.uber;
+      stores.shop = res.shop || null;
       drawStores();
     } catch (e) { /* The orders matter more: this tries again by itself. */ }
     if (state.user === user) stores.timer = setTimeout(loadStores, STORES_MS);
@@ -730,7 +733,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       switchStores(this, { open: true }, "Every store is switched on.");
     } }));
     all.appendChild(h("button", { class: "btn alert", type: "button", "data-switch": "", text: "Switch all off", onclick: function () {
-      if (!confirm("Switch off online ordering everywhere: both websites and every Uber Eats store? Each opens again by itself at its next opening time.")) return;
+      if (!confirm("Switch off online ordering everywhere: both menus on the website and every Uber Eats store? Each opens again by itself at its next opening time. The Shop has its own switch.")) return;
       switchStores(this, { open: false }, "Every store is switched off until its next opening.");
     } }));
 
@@ -739,7 +742,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     stores.website.forEach(function (w) {
       var brandName = BRANDS[w.brand] || w.brand;
       var rows = [h("h4", { text: brandName })];
-      rows.push(storeRow("Website", websiteSays(w), switchButton("website", w, { brand: w.brand, channel: "website" }, brandName + "'s website")));
+      rows.push(storeRow("Website menu", websiteSays(w), switchButton("website", w, { brand: w.brand, channel: "website" }, brandName + "'s menu on the website")));
       stores.uber.filter(function (s) { return s.brand === w.brand; }).forEach(function (s) {
         rows.push(storeRow("Uber Eats · " + s.name, uberSays(s), switchButton("uber", s, { brand: s.brand, channel: "uber_eats", storeId: s.id }, s.name + " on Uber Eats")));
         rows.push(h("div", { class: "fld" }, [h("span", { class: "lbl", text: "Usual preparation time on Uber Eats" + (s.prep ? ": " + s.prep + " min" : "") }),
@@ -755,6 +758,17 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       rows.push(storeRow("Mr D", ["Not connected: switch it on the Mr D tablet", "idle"], null));
       box.appendChild(h("section", { "aria-label": brandName }, rows));
     });
+    if (stores.shop) {
+      var shopOn = stores.shop.open;
+      box.appendChild(h("section", { "aria-label": "The Shop" }, [
+        h("h4", { text: "The Shop" }),
+        storeRow("Frozen and sauces, both brands", shopOn ? ["Open: taking orders", ""] : ["Switched off: the website says opening soon", "idle"],
+          h("button", { class: shopOn ? "btn" : "btn go big", type: "button", "data-switch": "", text: shopOn ? "Switch off" : "Switch on",
+            onclick: function () {
+              switchStores(this, { open: !shopOn, channel: "shop" }, shopOn ? "The Shop is switched off until it's switched on again." : "The Shop is switched on.");
+            } }))
+      ]));
+    }
   }
 
   $("stores-btn").addEventListener("click", function () { $("stores").showModal(); loadStores(); });
