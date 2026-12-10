@@ -3,6 +3,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.95.0";
 import { getApiKey, getSecret, yocoJson } from "./yoco.ts";
 import type { PayfastMode } from "./payfast.ts";
 import { pickupOf } from "./pickup.ts";
+import { orderEmail } from "./order-email.ts";
 
 // Each brand's site, where its order links and Yoco Checkout return. Only deploy the order functions with these once
 // the subdomains are live: until then, orders would link to addresses that don't open.
@@ -110,38 +111,20 @@ export async function sendOrderEmail(db: SupabaseClient, order: Order) {
     const shop = shopName(order);
     const link = orderLink(order.access_token, siteUrl(order.brand));
     const lines = await linesOf(db, order.id);
-    const list = lines.map((l) => `${l.qty} × ${l.name} (${rand(l.qty * l.unit_price)})`);
     const pickup = pickupOf(order.collect_from);
-    await sendEmail(db, accountOf(order.brand), {
-      to: order.customer_email,
-      subject: `${shop} order #${order.number}: your collection code is ${order.collection_code}`,
-      text: [
-        `Thanks ${order.customer_name}, we've got your order.`,
-        "",
-        `Your collection code: ${order.collection_code}`,
-        "You'll need to give us this code when you collect your order.",
-        "",
-        `Collect from: ${pickup.place}`,
-        ...(pickup.map ? [`Map: ${pickup.map}`] : []),
-        "",
-        `Follow your order: ${link}`,
-        "",
-        ...list,
-        `Total paid: ${rand(order.total)}`,
-      ].join("\n"),
-      html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#000;max-width:520px">
-<h1 style="font-size:24px;margin:0 0 16px">Thanks ${escapeHtml(order.customer_name)}, we've got your order.</h1>
-<p style="margin:0 0 4px">Your collection code</p>
-<p style="font-size:40px;font-weight:700;letter-spacing:8px;margin:0 0 4px">${order.collection_code}</p>
-<p style="margin:0 0 24px">You'll need to give us this code when you collect your order.</p>
-<p style="margin:0 0 4px">Collect from</p>
-<p style="font-weight:700;margin:0 0 ${pickup.map ? "4px" : "24px"}">${escapeHtml(pickup.place)}</p>
-${pickup.map ? `<p style="margin:0 0 24px"><a href="${pickup.map}" style="color:#000;font-weight:700">Open the pickup pin on the map</a></p>\n` : ""}<p style="margin:0 0 24px"><a href="${link}" style="display:inline-block;background:#000;color:#fff;padding:12px 20px;text-decoration:none;font-weight:700">Follow your order</a></p>
-<ul style="padding-left:20px;margin:0 0 8px">${list.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>
-<p style="font-weight:700;margin:0">Total paid: ${rand(order.total)}</p>
-<p style="margin:24px 0 0;color:#555;font-size:14px">${escapeHtml(shop)} order #${order.number}</p>
-</div>`,
+    const email = orderEmail({
+      brands: order.brands?.length ? order.brands : [order.brand],
+      shop,
+      number: order.number,
+      name: order.customer_name,
+      code: order.collection_code,
+      place: pickup.place,
+      map: pickup.map,
+      link,
+      lines,
+      total: order.total,
     });
+    await sendEmail(db, accountOf(order.brand), { to: order.customer_email, ...email });
     await db.from("orders").update({ email_sent_at: new Date().toISOString(), email_error: null }).eq("id", order.id);
   } catch (e) {
     await db.from("orders").update({ email_error: (e as Error).message }).eq("id", order.id);
