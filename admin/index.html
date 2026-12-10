@@ -1710,8 +1710,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       if (ready) box.appendChild(yocoSync(y.statuses));
       box.appendChild(xeroCard());
       if (ready) {
-        box.appendChild(payfastPayments(st, conn));
         box.appendChild(yocoPayments(st, conn));
+        box.appendChild(payfastPayments(st, conn));
         box.appendChild(yocoEmails(conn));
       }
       box.appendChild(storesCard());
@@ -2860,8 +2860,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   }
 
   function payfastPayments(st, conn) {
-    var intro = h("p", { class: "hint", text: "Website orders are paid through PayFast, so Yoco only handles payments at events. While PayFast is on, Yoco Checkout below isn't used." });
     var own = !!conn.payfast_merchant_id;
+    var intro = h("p", { class: "hint", text: own ? "Website orders are paid through PayFast, so Yoco only handles payments at events. While PayFast is on, Yoco Checkout above isn't used."
+      : "Not needed: website orders are paid through Yoco Checkout, above. Saving PayFast details here would move website payments to PayFast instead." });
     var id = h("input", { class: "input", id: "pf-id", type: "text", inputmode: "numeric", autocomplete: "off", spellcheck: "false", placeholder: "e.g. 10000100", value: conn.payfast_merchant_id || "" });
     var key = h("input", { class: "input", id: "pf-key", type: "text", autocomplete: "off", spellcheck: "false", value: conn.payfast_merchant_key || "" });
     var pass = h("input", { class: "input", id: "pf-pass", type: "password", autocomplete: "new-password", spellcheck: "false", placeholder: conn.payfast_passphrase_hint ? "Saved, ending ••" + conn.payfast_passphrase_hint : "Paste the passphrase" });
@@ -2876,13 +2877,13 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       }, "PayFast details saved.");
     } });
     var remove = own ? h("button", { class: "btn ghost", type: "button", text: "Remove", onclick: function () {
-      if (!confirm("Remove the PayFast details? Website payments will fall back to Yoco Checkout if it's set up, or stop.")) return;
+      if (!confirm("Remove the PayFast details? Website payments will go through Yoco Checkout if its key is saved, or stop.")) return;
       yocoAct(remove, "Removing…", async function () { await yoco("remove_payfast"); }, "PayFast details removed.");
     } }) : null;
     var line = !own ? "PayFast is off."
       : conn.payfast_mode === "live" ? "Live: customers pay through PayFast with real money."
       : "Sandbox: customers go to PayFast's test site and no real money is taken.";
-    return yocoCard("PayFast", [
+    return yocoCard(own ? "PayFast" : "PayFast (optional)", [
       h("p", { class: "yoco-status", text: line }),
       intro,
       h("div", { class: "fld" }, [h("label", { for: "pf-mode", text: "Mode" }), mode]),
@@ -2905,14 +2906,14 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       if (!confirm("Remove the Checkout key? Customers won't be able to pay online until a new one is saved.")) return;
       yocoAct(remove, "Removing…", async function () { await yoco("remove_checkout_key"); }, "Checkout key removed.");
     } }) : null;
-    var line = st.payfast ? "Not in use: PayFast takes website payments." + (conn.checkout_key_hint ? " Key ending " + conn.checkout_key_hint + " is kept as a fallback." : "")
+    var line = st.payfast ? "Not in use: PayFast takes website payments." + (conn.checkout_key_hint ? " Key ending " + conn.checkout_key_hint + " is kept for when PayFast is removed." : "")
       : !conn.checkout_key_hint ? "Online payments are off: customers can't check out yet."
       : conn.checkout_mode === "live" ? "Live: customers pay real money. Key ending " + conn.checkout_key_hint + "."
       : "Test mode: no real money is taken. Key ending " + conn.checkout_key_hint + ".";
-    return yocoCard("Yoco Checkout (fallback)", [
+    return yocoCard("Website Payments (Yoco Checkout)", [
       h("p", { class: "yoco-status", text: line }),
       h("div", { class: "fld" }, [h("label", { for: "checkout-key", text: "Yoco Checkout secret key" }), h("div", { class: "inline" }, [input, save, remove]),
-        h("p", { class: "hint", text: "In the Yoco App: Checkout API, then How to connect. This is a different key from the API key above. Live keys appear once Yoco approves your website's domain." })])
+        h("p", { class: "hint", text: "This is where the sk_live key goes to take real payments on the website. In the Yoco App: Checkout API, then How to connect. It's a different key from the Yoco API key at the top of this page. Live keys appear once Yoco approves your website's domain." })])
     ]);
   }
 
@@ -2967,7 +2968,13 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       e.preventDefault();
       var value = input.value.trim();
       if (!value) { toast("Paste the API key first.", true); return; }
-      yocoAct(save, "Checking…", async function () { await yocoBoth("save_key", { api_key: value }); }, "API key saved.");
+      yocoAct(save, "Checking…", async function () {
+        try { await yocoBoth("save_key", { api_key: value }); } catch (e) {
+          // A Checkout key pasted here by mistake: say where it belongs.
+          if (/^[sp]k_(test|live)/.test(value)) throw new Error(e.message + " If this is a Yoco Checkout key, it goes under Website Payments, further down this page.");
+          throw e;
+        }
+      }, "API key saved.");
     } }, [
       h("label", { for: "yoco-key", text: "Yoco API key" }),
       h("div", { class: "inline" }, [input, save,
