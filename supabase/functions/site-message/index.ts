@@ -4,6 +4,11 @@
 // (Resend, mmmunch admin → Tommy Sugo → Settings → Order Emails).
 import { adminClient } from "../_shared/yoco.ts";
 import { CORS, reply, sendEmail, STAFF_INBOX } from "../_shared/orders.ts";
+import { callerAddress, hashed, withinLimits } from "../_shared/rate-limit.ts";
+
+// Forms sent in an hour: by one address, and by everyone together. They share the order emails' sending allowance, so
+// a flood here mustn't be able to use it up.
+const FORM_LIMITS = { address: 5, all: 40 };
 
 const EMAIL = /^[^\s@<>",]+@[^\s@<>",]+\.[^\s@<>",]+$/;
 
@@ -39,9 +44,16 @@ Deno.serve(async (req) => {
   if (body.form === "vote" && !f.place) return reply({ ok: false, error: "Add your town or suburb." }, 400);
   if (!EMAIL.test(f.email)) return reply({ ok: false, error: "Add an email address so we can reply." }, 400);
 
+  const db = adminClient();
+  const allowed = await withinLimits(db, "form", 60, [
+    { who: await hashed("address:" + callerAddress(req.headers)), max: FORM_LIMITS.address },
+    { who: "all", max: FORM_LIMITS.all },
+  ]);
+  if (!allowed) return reply({ ok: false, error: "We couldn't send that just now. Please try again later, or email tommy@mmmunch.com." }, 429);
+
   const rows = form.fields.filter(([key]) => f[key]);
   try {
-    await sendEmail(adminClient(), "tommy", {
+    await sendEmail(db, "tommy", {
       to: STAFF_INBOX,
       reply_to: f.email,
       subject: form.subject(f),

@@ -12,7 +12,6 @@ import {
   yocoJson,
 } from "../_shared/yoco.ts";
 import { accountOf, BRAND_NAMES, checkoutFetch, getPayfast, sendEmail } from "../_shared/orders.ts";
-import { checkoutUrl, type PayfastMode, signedCheckoutQuery } from "../_shared/payfast.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -215,35 +214,9 @@ Deno.serve(async (req) => {
         return reply(await describe());
       }
 
-      case "save_payfast": {
-        if (accountOf(brand) !== brand) return reply({ ok: false, error: `Set PayFast up in ${BRAND_NAMES[accountOf(brand)]}'s Settings.` });
-        const merchantId = String(body.merchant_id ?? "").trim();
-        const merchantKey = String(body.merchant_key ?? "").trim();
-        const newPassphrase = String(body.passphrase ?? "").trim();
-        const mode: PayfastMode | null = body.mode === "live" ? "live" : body.mode === "sandbox" ? "sandbox" : null;
-        if (!/^[0-9]{1,12}$/.test(merchantId)) return reply({ ok: false, error: "Add the merchant ID: the number in PayFast's Settings." });
-        if (!/^[A-Za-z0-9]{1,40}$/.test(merchantKey)) return reply({ ok: false, error: "Add the merchant key from PayFast's Settings." });
-        if (!mode) return reply({ ok: false, error: "Choose live or sandbox." });
-        const passphrase = newPassphrase || await getSecret(db, brand, "payfast_passphrase");
-        if (!passphrase) return reply({ ok: false, error: "Add the passphrase. Set one in PayFast under Settings, then Developer Settings." });
-        // A signed R5 payment link proves PayFast accepts these details. Nobody pays it, so nothing is charged.
-        const check = await fetch(checkoutUrl(mode, signedCheckoutQuery({
-          merchant_id: merchantId, merchant_key: merchantKey, amount: "5.00", item_name: "Settings check",
-        }, passphrase)), { redirect: "manual" });
-        await check.body?.cancel();
-        if (check.status !== 302) {
-          return reply({ ok: false, error: `PayFast didn't accept these details for ${mode}. Check the merchant ID, key and passphrase.` });
-        }
-        if (newPassphrase) await setSecret(db, brand, "payfast_passphrase", newPassphrase);
-        await updateConnection({
-          payfast_merchant_id: merchantId,
-          payfast_merchant_key: merchantKey,
-          payfast_mode: mode,
-          ...(newPassphrase ? { payfast_passphrase_hint: newPassphrase.slice(-2) } : {}),
-        });
-        return reply(await describe());
-      }
-
+      case "save_payfast":
+        // Website orders are paid through Yoco Checkout only; nothing reads PayFast details any more.
+        return reply({ ok: false, error: "PayFast is no longer used: website orders are paid through Yoco Checkout." });
       case "remove_payfast": {
         if (accountOf(brand) !== brand) return reply({ ok: false, error: `Change PayFast in ${BRAND_NAMES[accountOf(brand)]}'s Settings.` });
         await setSecret(db, brand, "payfast_passphrase", null);
