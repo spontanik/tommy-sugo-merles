@@ -44,7 +44,8 @@ Deno.serve(async (req) => {
     }
     case "collect": {
       // A platform's driver has the platform's order number, not a collection code.
-      if (order.channel === "website" && String(body.code ?? "").trim() !== order.collection_code) {
+      // A test order has no customer to ask, so an admin can clear it without one.
+      if (order.channel === "website" && order.payment_mode !== "test" && String(body.code ?? "").trim() !== order.collection_code) {
         return reply({ ok: false, error: "That code doesn't match this order." });
       }
       return await move(["ready"], { status: "collected", collected_at: new Date().toISOString() });
