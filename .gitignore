@@ -2,3 +2,5 @@
 .env
 .env.*
 node_modules/
+# Sign-in recovery codes: keep these in a password manager, never in git.
+*recovery-codes*.txt
