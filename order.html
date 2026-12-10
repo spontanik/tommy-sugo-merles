@@ -21,6 +21,8 @@ p { margin: 0; }
 .muted { color: var(--muted); }
 .lede { font-size: 20px; line-height: 1.4; font-weight: 500; }
 .box { border: 2px solid var(--ink); padding: 20px; display: flex; flex-direction: column; gap: 8px; background: #fff; }
+.where { background: var(--ground); }
+.place { font-size: 20px; line-height: 1.3; font-weight: 700; }
 .code { font-family: Oswald, "Arial Narrow", Impact, sans-serif; font-size: 72px; line-height: 1; font-weight: 700; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .steps li { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--muted); }
@@ -227,16 +229,19 @@ p { margin: 0; }
       card.appendChild(el("p", "tag", "Your collection code"));
       card.appendChild(el("p", "code", o.code));
       card.appendChild(el("p", null, "Give us this code when you collect. We've also emailed it to you, with a link back to this page."));
-      if (o.collectFrom) {
-        var from = el("p", "muted", "Collect from: " + o.collectFrom + (o.collectMap ? ". " : ""));
-        if (o.collectMap) {
-          var pin = el("a", null, "Pickup pin on the map");
-          pin.href = o.collectMap; pin.target = "_blank"; pin.rel = "noopener"; pin.style.fontWeight = "700";
-          from.appendChild(pin);
-        }
-        card.appendChild(from);
-      }
       box.appendChild(card);
+      if (o.collectFrom) {
+        // Its own box, so where to go is as plain as the code.
+        var where = el("div", "box where");
+        where.appendChild(el("p", "tag", "\uD83D\uDCCD Where to collect"));
+        where.appendChild(el("p", "place", o.collectFrom));
+        if (o.collectMap) {
+          var pin = el("a", "btn", "\uD83D\uDCCD Get directions on the map");
+          pin.href = o.collectMap; pin.target = "_blank"; pin.rel = "noopener";
+          where.appendChild(pin);
+        }
+        box.appendChild(where);
+      }
     }
     var at = STAGES.indexOf(o.status);
     var steps = el("ol", "steps");
