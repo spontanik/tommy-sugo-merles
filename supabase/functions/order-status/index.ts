@@ -2,6 +2,7 @@
 // and only this order's details come back.
 import { adminClient } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
+import { pickupOf } from "../_shared/pickup.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -16,6 +17,7 @@ Deno.serve(async (req) => {
   if (!order) return reply({ ok: false, error: "We can't find that order." }, 404);
 
   const unpaid = order.status === "pending_payment";
+  const pickup = pickupOf(order.collect_from);
   return reply({
     ok: true,
     order: {
@@ -26,7 +28,8 @@ Deno.serve(async (req) => {
       // Released because it wasn't paid in time, rather than cancelled by staff.
       expired: order.status === "cancelled" && order.cancel_reason === "unpaid",
       name: order.customer_name,
-      collectFrom: order.collect_from,
+      collectFrom: pickup.place,
+      collectMap: pickup.map,
       total: order.total,
       test: order.payment_mode === "test",
       // Only once it's paid, and not after it's over.
