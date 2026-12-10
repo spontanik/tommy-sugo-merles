@@ -227,7 +227,15 @@ p { margin: 0; }
       card.appendChild(el("p", "tag", "Your collection code"));
       card.appendChild(el("p", "code", o.code));
       card.appendChild(el("p", null, "Give us this code when you collect. We've also emailed it to you, with a link back to this page."));
-      if (o.collectFrom) card.appendChild(el("p", "muted", "Collect from: " + o.collectFrom));
+      if (o.collectFrom) {
+        var from = el("p", "muted", "Collect from: " + o.collectFrom + (o.collectMap ? ". " : ""));
+        if (o.collectMap) {
+          var pin = el("a", null, "Pickup pin on the map");
+          pin.href = o.collectMap; pin.target = "_blank"; pin.rel = "noopener"; pin.style.fontWeight = "700";
+          from.appendChild(pin);
+        }
+        card.appendChild(from);
+      }
       box.appendChild(card);
     }
     var at = STAGES.indexOf(o.status);
