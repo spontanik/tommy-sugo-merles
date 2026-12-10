@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanHours, closedMessage, uberHours, whenOpens, withHours } from "./store-hours.ts";
+import { cleanHours, closedMessage, shopClosedMessage, uberHours, whenOpens, withHours } from "./store-hours.ts";
 
 test("hours keep the open days, in order, and leave closed days out", () => {
   assert.deepEqual(cleanHours({ sunday: ["10:00", "15:00"], monday: null, tuesday: ["11:00", "21:00"], extra: ["01:00", "02:00"] }),
@@ -46,4 +46,11 @@ test("the checkout names each closed brand in the order, and when it opens", () 
   assert.equal(closedMessage(rows, ["merles"], names, now), null);
   assert.equal(closedMessage(rows, ["merles", "tommy"], names, now), "Tommy Sugo isn't taking online orders right now. We open again tomorrow at 11:00.");
   assert.equal(closedMessage([{ brand: "merles", open: false, opens_at: null }], ["merles"], names, now), "Merle's isn't taking online orders right now.");
+});
+
+test("the checkout refuses the Shop while its switch is off, or can't be read", () => {
+  assert.equal(shopClosedMessage([{ shop_open: true }, { shop_open: true }]), null);
+  assert.equal(shopClosedMessage([{ shop_open: false }, { shop_open: false }]), "The Shop isn't taking orders yet.");
+  assert.equal(shopClosedMessage([{}]), "The Shop isn't taking orders yet.");
+  assert.equal(shopClosedMessage([]), "The Shop isn't taking orders yet.");
 });

@@ -80,3 +80,9 @@ export function closedMessage(rows: { brand: string; open: boolean; opens_at: st
   return shut.map((r) => `${names[r.brand] ?? r.brand} isn't taking online orders right now.` +
     (r.opens_at ? ` We open again ${whenOpens(r.opens_at, now)}.` : "")).join(" ");
 }
+
+// The Shop has its own switch, the same on every row of ordering_status (shop_open). What the checkout says for an order
+// holding something from the Shop while it's off; null while it's on. A row without shop_open counts as off.
+export function shopClosedMessage(rows: { shop_open?: boolean | null }[]) {
+  return rows.length && rows.every((r) => r.shop_open === true) ? null : "The Shop isn't taking orders yet.";
+}

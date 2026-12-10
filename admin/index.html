@@ -2540,17 +2540,17 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         toast(res.problems && res.problems.length ? "Not everything changed. " + res.problems.join(" ") : done, !!(res.problems && res.problems.length));
       }).catch(function (e) { toast(e.message, true); }).then(function () { storesState = null; drawYoco(); });
     }
-    function row(label, says, shut, off, extra, name) {
+    function row(label, says, shut, off, extra, name, offSays) {
       var btn = extra ? h("button", { class: "btn " + (off ? "save" : "ghost"), type: "button", text: off ? "Switch on" : "Switch off", onclick: function () {
-        act(btn, Object.assign({ open: off }, extra), name + (off ? " is switched on." : " is switched off until its next opening."));
+        act(btn, Object.assign({ open: off }, extra), name + (off ? " is switched on." : offSays || " is switched off until its next opening."));
       } }) : null;
       return h("li", { class: "inline" }, [h("span", {}, [h("b", { text: label + ": " }), h("span", { class: "store-says" + (shut ? " shut" : ""), text: says })]), btn]);
     }
-    var kids = [h("p", { class: "hint", text: "Online ordering for each brand, also on the kitchen screen. Switched off, a store stays closed until its next opening time, then opens by itself. Each brand's hours are in its own Settings." }),
+    var kids = [h("p", { class: "hint", text: "Online ordering for each brand, also on the kitchen screen. Switched off, a store stays closed until its next opening time, then opens by itself. Each brand's hours are in its own Settings. The Shop has its own switch, apart from the menus: it stays as it's set, and the all on and all off buttons leave it alone." }),
       h("div", { class: "inline" }, [
         h("button", { class: "btn save", type: "button", text: "Switch all on", onclick: function () { act(this, { open: true }, "Every store is switched on."); } }),
         h("button", { class: "btn ghost", type: "button", text: "Switch all off", onclick: function () {
-          if (!confirm("Switch off online ordering everywhere: both websites and every Uber Eats store linked to the kitchen screen? Each opens again by itself at its next opening time.")) return;
+          if (!confirm("Switch off online ordering everywhere: both menus on the website and every Uber Eats store linked to the kitchen screen? Each opens again by itself at its next opening time. The Shop has its own switch.")) return;
           act(this, { open: false }, "Every store is switched off until its next opening.");
         } })
       ])];
@@ -2559,7 +2559,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       var says = w.open ? "Open" + (w.closesAt ? " until " + storeWhen(w.closesAt) : "")
         : w.switchedOff ? "Switched off " + (w.opensAt ? "until " + storeWhen(w.opensAt) : "until it's switched on")
         : "Closed by its hours" + (w.opensAt ? ", opens " + storeWhen(w.opensAt) : "");
-      var list = [row("Website", says, w.switchedOff, w.switchedOff, { brand: w.brand, channel: "website" }, name + "'s website")];
+      var list = [row("Website menu", says, w.switchedOff, w.switchedOff, { brand: w.brand, channel: "website" }, name + "'s menu on the website")];
       (storesState.uber || []).filter(function (u) { return u.brand === w.brand; }).forEach(function (u) {
         var st = u.status;
         var off = !!(st && !st.open && st.canOpen);
@@ -2569,6 +2569,12 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       list.push(row("Mr D", "Not connected: switch it on the Mr D tablet", false, false, null));
       kids.push(h("h3", { class: "store-brand", text: name }), h("ul", { class: "kitchen-staff" }, list));
     });
+    if (storesState.shop) {
+      var shopOn = storesState.shop.open;
+      kids.push(h("h3", { class: "store-brand", text: "The Shop" }), h("ul", { class: "kitchen-staff" }, [
+        row("Frozen and sauces, both brands", shopOn ? "Open" : "Switched off: the website says opening soon", false, !shopOn, { channel: "shop" }, "The Shop", " is switched off until it's switched on again.")
+      ]));
+    }
     return yocoCard(title, kids);
   }
 
