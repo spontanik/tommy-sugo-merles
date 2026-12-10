@@ -125,6 +125,11 @@ textarea.input { min-height: 72px; resize: vertical; }
 /* Quick-add: a Mr D or Uber Eats order typed in from the platform's tablet */
 dialog { background: var(--ground); color: var(--ink); border: 2px solid var(--ink); padding: 0; max-width: none; }
 dialog::backdrop { background: rgba(0, 0, 0, .8); }
+/* Safari before 15.4 (older iPads) has no <dialog>: it would show every pop-up at the foot of the page.
+   The script below marks the page no-dialog and opens and closes them itself. */
+.no-dialog dialog { display: none; position: fixed; z-index: 25; left: 50%; top: 50%; transform: translate(-50%, -50%); overflow: auto; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .8); }
+.no-dialog dialog[open] { display: block; }
+.no-dialog #add { left: 0; top: 0; transform: none; }
 #add { width: 100vw; height: 100vh; max-height: none; margin: 0; border: 0; }
 .add-in { display: flex; flex-direction: column; height: 100%; }
 .add-head { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 2px solid var(--line); }
@@ -285,6 +290,23 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   var conf = window.SITE_SUPABASE || {};
   var db = window.supabase.createClient(conf.url, conf.key);
   var $ = function (id) { return document.getElementById(id); };
+
+  // Pop-ups for a browser with no <dialog> of its own (Safari before 15.4).
+  if (!window.HTMLDialogElement) {
+    document.documentElement.classList.add("no-dialog");
+    Array.prototype.forEach.call(document.querySelectorAll("dialog"), function (d) {
+      Object.defineProperty(d, "open", { get: function () { return d.hasAttribute("open"); } });
+      d.showModal = function () { d.setAttribute("open", ""); };
+      d.close = function () {
+        if (!d.hasAttribute("open")) return;
+        d.removeAttribute("open");
+        d.dispatchEvent(new Event("close"));
+      };
+      Array.prototype.forEach.call(d.querySelectorAll('form[method="dialog"]'), function (f) {
+        f.addEventListener("submit", function (e) { e.preventDefault(); d.close(); });
+      });
+    });
+  }
 
   // Polls rather than holds a connection open, so a tablet with a bad signal recovers by itself.
   var POLL_MS = 5000;
