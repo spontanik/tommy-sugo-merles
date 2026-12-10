@@ -98,6 +98,13 @@ textarea.input { min-height: 72px; resize: vertical; }
 @keyframes pulse { 50% { border-color: var(--raised); } }
 @media (prefers-reduced-motion: reduce) { .card.fresh { animation: none; } }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.card-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.card-brand img { flex: none; width: 56px; height: 56px; object-fit: contain; }
+/* The platform an order came through, as a badge in that platform's colours. Not their logo artwork: drawn here. */
+.ref .plat { display: inline-block; font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -.01em; padding: 5px 9px 6px; margin-bottom: 6px; white-space: nowrap; }
+.plat.uber_eats { background: #fff; color: #000; }
+.plat.uber_eats b { color: #06c167; font-weight: 800; }
+.plat.mr_d { background: #1a4fe0; color: #fff; }
 .ref { font-size: 28px; font-weight: 800; line-height: 1; overflow-wrap: anywhere; min-width: 0; }
 .ref small { display: block; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 4px; }
 .age { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -106,6 +113,9 @@ textarea.input { min-height: 72px; resize: vertical; }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .tag { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; padding: 3px 7px; border: 2px solid var(--ink); white-space: nowrap; }
 .tag.solid { background: var(--ink); color: #000; }
+/* The brand's name in the brand's own colour: Tommy Sugo's sauce red, Merle's white. */
+.tag.brand-tommy { background: #ec1c24; border-color: #ec1c24; color: #000; }
+.tag.brand-merles { background: var(--ink); border-color: var(--ink); color: #000; }
 .tag.test { border-color: var(--new); color: var(--new); }
 .who { font-size: 16px; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
 .lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 20px; line-height: 1.25; }
@@ -311,11 +321,18 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 
   // Polls rather than holds a connection open, so a tablet with a bad signal recovers by itself.
   var POLL_MS = 5000;
-  var REMIND_MS = 30000; // a new order nobody has started (or accepted, on Uber Eats) rings again this often
-  var RING = 8; // beeps in the new-order ring: about three seconds
+  var REMIND_MS = 10000; // a new order nobody has started (or accepted, on Uber Eats) rings again this often
+  // Each brand rings in its own voice, about three seconds long, so the kitchen hears whose order it is:
+  // Tommy Sugo a high two-note alarm, Merle's a lower three-note climb.
+  var VOICES = {
+    tommy: { type: "square", notes: [880, 660], step: 0.35, times: 8 },
+    merles: { type: "sawtooth", notes: [392, 523, 659], step: 0.3, times: 9 }
+  };
   var WARN_MIN = 10, LATE_MIN = 20; // how long an order can wait before its timer turns yellow, then red
   var CHANNELS = { website: "Website", mr_d: "Mr D", uber_eats: "Uber Eats" };
   var BRANDS = { tommy: "Tommy Sugo", merles: "Merle's" };
+  // The white versions, for the dark screen. From the site's root, so they load at /kitchen and at /admin/kitchen.html.
+  var LOGOS = { tommy: "/tommy-seal-white.png", merles: "/images/merles-logo-white.svg" };
   var COLUMNS = [["received", "New", "new"], ["preparing", "Preparing", "prep"], ["ready", "Ready", "ready"]];
   var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,kitchen_note,customer_name,payment_mode,paid_at,created_at,platform_order_id,platform_state,platform_accept_by,platform_changed_at,platform_error,due_at,order_lines(brand,name,qty,position,note)";
   var ACTIVE = ["received", "preparing", "ready"];
@@ -419,20 +436,33 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 
   // ---------- Starting: sound and keeping the screen awake need a tap first ----------
   var audio = null;
-  function beep(times) {
-    if (!state.sound || !audio) return;
+  // Plays a voice's notes, `times` of them, starting `after` seconds from now. Returns how long that takes.
+  function beep(times, brand, after) {
+    var v = VOICES[brand] || VOICES.tommy;
+    if (!times) times = v.times;
+    if (!state.sound || !audio) return 0;
     for (var i = 0; i < times; i++) {
-      var t = audio.currentTime + i * 0.35;
+      var t = audio.currentTime + (after || 0) + i * v.step;
       var osc = audio.createOscillator(), gain = audio.createGain();
-      osc.type = "square";
-      osc.frequency.setValueAtTime(i % 2 ? 660 : 880, t);
+      osc.type = v.type;
+      osc.frequency.setValueAtTime(v.notes[i % v.notes.length], t);
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + v.step * 0.8);
       osc.connect(gain).connect(audio.destination);
       osc.start(t);
-      osc.stop(t + 0.3);
+      osc.stop(t + v.step * 0.86);
     }
+    return times * v.step;
+  }
+  // The new-order ring: each brand with an order among these rings in turn, in its own voice.
+  function ring(orders) {
+    var after = 0;
+    Object.keys(VOICES).forEach(function (b) {
+      var has = orders.some(function (o) { return (o.brands || []).indexOf(b) >= 0; });
+      if (has) after += beep(0, b, after) + 0.3;
+    });
+    if (!after) beep(0);
   }
 
   async function keepAwake() {
@@ -505,11 +535,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     state.seen = seen;
     state.orders = rows;
     state.fresh = fresh;
-    if (fresh.length) { beep(RING); state.lastChime = Date.now(); toast(fresh.length === 1 ? "New order." : fresh.length + " new orders."); }
-    // Someone left a new order unstarted: ring again every half minute until it is started.
+    if (fresh.length) { ring(rows.filter(function (o) { return fresh.indexOf(o.id) >= 0; })); state.lastChime = Date.now(); toast(fresh.length === 1 ? "New order." : fresh.length + " new orders."); }
+    // Someone left a new order unstarted: ring again every ten seconds until it is started.
     var waiting = rows.filter(function (o) { return o.status === "received"; });
-    var unaccepted = rows.some(function (o) { return o.platform_state === "offered"; });
-    if (!first && (waiting.length || unaccepted) && Date.now() - state.lastChime >= REMIND_MS) { beep(RING); state.lastChime = Date.now(); }
+    var offered = rows.filter(function (o) { return o.platform_state === "offered"; });
+    var unaccepted = offered.length > 0;
+    if (!first && (waiting.length || unaccepted) && Date.now() - state.lastChime >= REMIND_MS) { ring(waiting.concat(offered)); state.lastChime = Date.now(); }
     document.title = (waiting.length ? "(" + waiting.length + ") " : "") + "Kitchen";
     // Redraw only when something changed, so a half-typed collection code isn't wiped.
     var sig = JSON.stringify(rows);
@@ -596,6 +627,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     return o.channel && o.channel !== "website" ? CHANNELS[o.channel] + " " + o.platform_ref : "#" + o.number;
   }
 
+  // Uber Eats and Mr D orders wear the platform's badge; anything else keeps the small text.
+  function platformBadge(o) {
+    if (o.channel === "uber_eats") return h("span", { class: "plat uber_eats" }, ["Uber ", h("b", { text: "Eats" })]);
+    if (o.channel === "mr_d") return h("span", { class: "plat mr_d", text: "Mr D" });
+    return null;
+  }
+
   function card(o) {
     var platform = o.channel && o.channel !== "website";
     var brands = o.brands || [];
@@ -647,10 +685,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 
     return h("li", { class: "card" + (state.fresh && state.fresh.indexOf(o.id) >= 0 ? " fresh" : "") }, [
       h("div", { class: "card-head" }, [
-        h("div", { class: "ref" }, [h("small", { text: platform ? CHANNELS[o.channel] : "Website · collect" }), platform ? o.platform_ref : "#" + o.number]),
+        h("div", { class: "card-brand" }, brands.filter(function (b) { return LOGOS[b]; }).map(function (b) {
+          return h("img", { src: LOGOS[b], alt: BRANDS[b], width: "56", height: "56" });
+        }).concat([
+          h("div", { class: "ref" }, [platformBadge(o) || h("small", { text: platform ? CHANNELS[o.channel] : "Website · collect" }),
+            h("div", { text: platform ? o.platform_ref : "#" + o.number })])
+        ])),
         age
       ]),
-      h("div", { class: "tags" }, brands.map(function (b) { return h("span", { class: "tag" + (b === "tommy" ? " solid" : ""), text: BRANDS[b] || b }); })
+      h("div", { class: "tags" }, brands.map(function (b) { return h("span", { class: "tag brand-" + b, text: BRANDS[b] || b }); })
         .concat(o.due_at ? [h("span", { class: "tag test", text: "For " + dueText(o) })] : [])
         .concat(o.platform_changed_at ? [h("span", { class: "tag test", text: "Changed " + hhmm(new Date(o.platform_changed_at)) })] : [])
         .concat(o.payment_mode === "test" ? [h("span", { class: "tag test", text: "Test" })] : [])),
