@@ -204,8 +204,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       <span class="clock" id="clock" aria-label="Time now"></span>
       <span class="grow"></span>
       <div class="bar-actions">
-        <button class="btn go" type="button" data-add="uber_eats">+ Uber Eats</button>
-        <button class="btn go" type="button" data-add="mr_d">+ Mr D</button>
+        <!-- Hidden for now: orders aren't typed in by hand. Take "hidden" off to bring a button back. -->
+        <button class="btn go" type="button" data-add="uber_eats" hidden>+ Uber Eats</button>
+        <button class="btn go" type="button" data-add="mr_d" hidden>+ Mr D</button>
         <button class="btn ghost" type="button" id="stores-btn">Stores</button>
         <button class="btn ghost" type="button" id="sound" aria-pressed="true">Sound on</button>
         <a class="btn ghost" id="to-admin" hidden>Admin</a>
