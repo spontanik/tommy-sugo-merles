@@ -60,3 +60,12 @@ test("every email invites the customer to book either brand for an event", () =>
     assert.ok(html.includes("Book Tommy Sugo, Merle&#39;s or both for your event."));
   }
 });
+
+test("filled areas don't rely on CSS alone, and the address is our own link", () => {
+  const { html } = orderEmail(order({}));
+  // The shorthand is what gets dropped on the way; bgcolor survives.
+  assert.ok(!/[";]background:/.test(html));
+  assert.equal(html.match(/bgcolor="#000000"/g)?.length, 3); // directions, events, the closing band
+  assert.ok(html.includes('bgcolor="#f2f2f2"'));
+  assert.ok(html.includes('<a href="https://maps.app.goo.gl/x" style="color:#000000;text-decoration:none">The kitchen, 3 Armadale Street'));
+});

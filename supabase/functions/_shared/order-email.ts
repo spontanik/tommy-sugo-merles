@@ -68,6 +68,17 @@ const EVENTS_LINE = "Office lunches, birthdays and big days. Book Tommy Sugo, Me
 const HEAD = "font-family:Impact,'Arial Narrow',Arial,sans-serif;font-weight:700;text-transform:uppercase";
 const LABEL = "font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#555";
 
+// Mail programs, and the services that pass mail on, drop some colours written as CSS, which leaves a white button
+// with white words on it. So every filled area is a table cell coloured with the old bgcolor attribute as well.
+const fill = (colour: string) => `bgcolor="${colour}" style="background-color:${colour}`;
+
+// A button: a filled cell holding the link, or an outlined one.
+function button(href: string, label: string, solid = true, pad = "14px 28px") {
+  const [bg, ink] = solid ? ["#000000", "#ffffff"] : ["#ffffff", "#000000"];
+  return `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto"><tr><td align="center" ${fill(bg)};border:2px solid #000000">` +
+    `<a href="${escapeHtml(href)}" style="display:inline-block;padding:${pad};color:${ink};text-decoration:none;font-weight:700">${label}</a></td></tr></table>`;
+}
+
 export function orderEmail(o: OrderEmail): { subject: string; text: string; html: string } {
   const brands = known(o.brands);
   const voice = VOICES[brands.length > 1 ? "both" : brands[0]];
@@ -101,9 +112,14 @@ export function orderEmail(o: OrderEmail): { subject: string; text: string; html
     `<tr><td style="padding:8px 12px 8px 0;border-bottom:1px solid #ddd;vertical-align:top">${l.qty} × ${escapeHtml(l.name)}</td>` +
     `<td align="right" style="padding:8px 0;border-bottom:1px solid #ddd;vertical-align:top;white-space:nowrap">${rand(l.qty * l.unit_price)}</td></tr>`).join("");
 
-  const html = `<div style="background:#f2f2f2;padding:24px 12px">
+  // The address is our own link to the pin. Left as plain words, Gmail turns it into a blue link of its own.
+  const place = o.map
+    ? `<a href="${escapeHtml(o.map)}" style="color:#000000;text-decoration:none">${escapeHtml(o.place)}</a>`
+    : escapeHtml(o.place);
+
+  const html = `<div style="background-color:#f2f2f2;padding:24px 12px">
 <div style="display:none;max-height:0;overflow:hidden">Your collection code is ${o.code}. Collect from ${escapeHtml(o.place)}.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#fff;border:2px solid #000;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#000">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:560px;margin:0 auto;background-color:#ffffff;border:2px solid #000;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#000">
 <tr><td align="center" style="padding:28px 24px 8px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${logos}</tr></table></td></tr>
 <tr><td align="center" style="padding:16px 24px 8px"><h1 style="${HEAD};font-size:30px;line-height:1.1;letter-spacing:.5px;margin:0">${escapeHtml(voice.hello(name))}</h1></td></tr>
 <tr><td align="center" style="padding:0 24px 24px"><p style="margin:0">${escapeHtml(voice.line)}</p></td></tr>
@@ -112,12 +128,12 @@ export function orderEmail(o: OrderEmail): { subject: string; text: string; html
 <p style="${HEAD};font-size:56px;line-height:1;letter-spacing:10px;margin:0 0 10px;padding-left:10px">${escapeHtml(o.code)}</p>
 <p style="margin:0;font-size:14px">You'll need to give us this code when you collect your order.</p>
 </td></tr></table></td></tr>
-<tr><td style="padding:0 24px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;border:2px solid #000"><tr><td align="center" style="padding:20px 16px">
+<tr><td style="padding:0 24px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px solid #000"><tr><td align="center" ${fill("#f2f2f2")};padding:20px 16px">
 <p style="${LABEL};margin:0 0 6px">\u{1F4CD} Where to collect</p>
-<p style="font-size:20px;line-height:1.3;font-weight:700;margin:0">${escapeHtml(o.place)}</p>
-${o.map ? `<p style="margin:16px 0 0"><a href="${escapeHtml(o.map)}" style="display:inline-block;background:#000;color:#fff;padding:14px 28px;text-decoration:none;font-weight:700">\u{1F4CD} Get directions on the map</a></p>` : ""}
+<p style="font-size:20px;line-height:1.3;font-weight:700;margin:0">${place}</p>
+${o.map ? `<div style="height:16px;line-height:16px;font-size:16px">&nbsp;</div>${button(o.map, "\u{1F4CD} Get directions on the map")}` : ""}
 </td></tr></table></td></tr>
-<tr><td align="center" style="padding:0 24px 28px"><a href="${escapeHtml(o.link)}" style="display:inline-block;background:#fff;color:#000;border:2px solid #000;padding:12px 26px;text-decoration:none;font-weight:700">Follow your order</a></td></tr>
+<tr><td align="center" style="padding:0 24px 28px">${button(o.link, "Follow your order", false, "12px 26px")}</td></tr>
 <tr><td style="padding:0 24px 24px">
 <p style="${LABEL};margin:0 0 4px">Your order</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #000">${rows}
@@ -127,9 +143,9 @@ ${o.map ? `<p style="margin:16px 0 0"><a href="${escapeHtml(o.map)}" style="disp
 <p style="${LABEL};margin:0 0 6px">Got an event coming up?</p>
 <p style="${HEAD};font-size:24px;line-height:1.15;letter-spacing:.5px;margin:0 0 8px">${escapeHtml(voice.party)}</p>
 <p style="margin:0 0 16px">${escapeHtml(EVENTS_LINE)}</p>
-<p style="margin:0"><a href="${EVENTS}" style="display:inline-block;background:#000;color:#fff;padding:12px 24px;text-decoration:none;font-weight:700">Book us for your event</a></p>
+${button(EVENTS, "Book us for your event", true, "12px 24px")}
 </td></tr></table></td></tr>
-<tr><td align="center" style="background:#000;color:#fff;padding:20px 24px">
+<tr><td align="center" ${fill("#000000")};color:#fff;padding:20px 24px">
 <p style="${HEAD};font-size:22px;line-height:1.15;letter-spacing:1px;margin:0 0 6px;color:#fff">${escapeHtml(voice.bye)}</p>
 <p style="margin:0;font-size:13px;color:#ccc">${escapeHtml(o.shop)} order #${o.number}</p>
 </td></tr>
