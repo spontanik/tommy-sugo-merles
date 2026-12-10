@@ -24,23 +24,26 @@ const LOGOS: Record<string, { src: string; alt: string; width: number; height: n
 };
 
 // Each brand talks the way its page on the website does. hello: the headline. line: what's happening now.
-// bye: the last word.
-type Voice = { hello: (name: string) => string; line: string; bye: string };
+// bye: the last word. party: the headline of the tile about booking us for an event.
+type Voice = { hello: (name: string) => string; line: string; bye: string; party: string };
 const VOICES: Record<string, Voice> = {
   merles: {
     hello: (name) => `Holy schnitz, ${name}. We've got your order.`,
     line: "We're getting your schnitz together. Bring your collection code and your appetite.",
     bye: "Schnitz happens. Be hungry.",
+    party: "Your party. Our schnitz.",
   },
   tommy: {
     hello: (name) => `Pizza my heart, ${name}. We've got your order.`,
     line: "Tommy's on it, sauce and all. Bring your collection code and your appetite.",
     bye: "The secret's in the sauce.",
+    party: "Your event, fed.",
   },
   both: {
     hello: (name) => `Holy schnitz, ${name}. And pizza. We've got your order.`,
     line: "Two kitchens, one collection. Bring your collection code and your appetite.",
     bye: "Schnitz happens. So does pizza.",
+    party: "Your party. Our schnitz. And pizza.",
   },
 };
 
@@ -58,6 +61,9 @@ const known = (brands: string[]) => {
 // Both brands are sold from the one site, so every email says where it came from.
 const SITE = "https://www.mmmunch.com";
 const SITE_LINE = "a collaboration of goodness";
+// Either brand, or both, can be booked for an event, whichever one the order was from.
+const EVENTS = SITE + "/events.html";
+const EVENTS_LINE = "Office lunches, birthdays and big days. Book Tommy Sugo, Merle's or both for your event.";
 
 const HEAD = "font-family:Impact,'Arial Narrow',Arial,sans-serif;font-weight:700;text-transform:uppercase";
 const LABEL = "font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#555";
@@ -82,6 +88,8 @@ export function orderEmail(o: OrderEmail): { subject: string; text: string; html
     "",
     ...o.lines.map((l) => `${l.qty} × ${l.name} (${rand(l.qty * l.unit_price)})`),
     `Total paid: ${rand(o.total)}`,
+    "",
+    `${voice.party} ${EVENTS_LINE} ${EVENTS}`,
     "",
     voice.bye,
     `From mmmunch.com, ${SITE_LINE}: ${SITE}`,
@@ -115,6 +123,12 @@ ${o.map ? `<p style="margin:16px 0 0"><a href="${escapeHtml(o.map)}" style="disp
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #000">${rows}
 <tr><td style="padding:10px 12px 0 0;font-weight:700">Total paid</td><td align="right" style="padding:10px 0 0;font-weight:700;white-space:nowrap">${rand(o.total)}</td></tr></table>
 </td></tr>
+<tr><td style="padding:0 24px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:2px dashed #000"><tr><td align="center" style="padding:20px 16px">
+<p style="${LABEL};margin:0 0 6px">Got an event coming up?</p>
+<p style="${HEAD};font-size:24px;line-height:1.15;letter-spacing:.5px;margin:0 0 8px">${escapeHtml(voice.party)}</p>
+<p style="margin:0 0 16px">${escapeHtml(EVENTS_LINE)}</p>
+<p style="margin:0"><a href="${EVENTS}" style="display:inline-block;background:#000;color:#fff;padding:12px 24px;text-decoration:none;font-weight:700">Book us for your event</a></p>
+</td></tr></table></td></tr>
 <tr><td align="center" style="background:#000;color:#fff;padding:20px 24px">
 <p style="${HEAD};font-size:22px;line-height:1.15;letter-spacing:1px;margin:0 0 6px;color:#fff">${escapeHtml(voice.bye)}</p>
 <p style="margin:0;font-size:13px;color:#ccc">${escapeHtml(o.shop)} order #${o.number}</p>

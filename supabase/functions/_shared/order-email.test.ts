@@ -51,3 +51,12 @@ test("a pickup with no pin has no map link, and names can't break the page", () 
   assert.ok(orderEmail(order({})).html.includes("Get directions on the map"));
   assert.ok(html.includes("The truck &lt;at&gt; the market") && !html.includes("<b>Sam</b>"));
 });
+
+test("every email invites the customer to book either brand for an event", () => {
+  for (const [brands, party] of [[["merles"], "Your party. Our schnitz."], [["tommy"], "Your event, fed."], [["tommy", "merles"], "And pizza."]] as const) {
+    const { html, text } = orderEmail(order({ brands: [...brands] }));
+    assert.ok(html.includes(party) && text.includes(party));
+    assert.ok(html.includes('href="https://www.mmmunch.com/events.html"') && text.includes("https://www.mmmunch.com/events.html"));
+    assert.ok(html.includes("Book Tommy Sugo, Merle&#39;s or both for your event."));
+  }
+});
