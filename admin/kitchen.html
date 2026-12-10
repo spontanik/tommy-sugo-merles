@@ -178,7 +178,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 #opts fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 #opts legend { font-weight: 800; margin-bottom: 4px; }
 /* Stores: online ordering on and off, for each brand's website and Uber Eats store */
-.stores-all { display: flex; flex-wrap: wrap; gap: 8px; }
+.stores-all .store-row { align-items: flex-start; }
+.stores-all .hint { margin-top: 4px; }
 .stores-list > section { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-top: 2px solid var(--line); }
 .stores-list h4 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 10px; }
 .stores-list h4 img { width: 44px; height: 44px; object-fit: contain; flex: none; }
@@ -839,15 +840,31 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     b.textContent = off ? "Stores: " + off + " off" : "Stores";
     b.className = "btn " + (off ? "alert" : "ghost");
 
+    // One toggle for every store. On while any store is on, so one tap shuts everything when the kitchen is swamped;
+    // with everything off, it switches the lot back on. Both ask first: they change every store at once.
+    var count = stores.website.length + stores.uber.length;
+    var anyOn = off < count;
     var all = $("stores-all");
     all.textContent = "";
-    all.appendChild(h("button", { class: "btn go", type: "button", "data-switch": "", text: "Switch all on", onclick: function () {
-      switchStores(this, { open: true }, "Every store is switched on.");
-    } }));
-    all.appendChild(h("button", { class: "btn alert", type: "button", "data-switch": "", text: "Switch all off", onclick: function () {
-      if (!confirm("Switch off online ordering everywhere: both menus on the website and every Uber Eats store? Each opens again by itself at its next opening time. The Shop has its own switch.")) return;
-      switchStores(this, { open: false }, "Every store is switched off until its next opening.");
-    } }));
+    all.appendChild(h("div", { class: "store-row" }, [
+      h("div", { class: "what" }, [
+        h("b", { text: "All stores" }),
+        h("p", { class: "store-says " + (off === 0 ? "" : off === count ? "shut" : "idle"),
+          text: off === 0 ? "Every store is on" : off === count ? "Every store is switched off" : off + " of " + count + " switched off" }),
+        h("p", { class: "hint", text: anyOn
+          ? "Switch off to stop online orders everywhere: both website menus and every Uber Eats store. Each opens again by itself at its next opening time."
+          : "Switch on to take online orders everywhere again: both website menus and every Uber Eats store." })
+      ]),
+      toggle(anyOn, "All stores", function () {
+        if (anyOn) {
+          if (!confirm("Switch off online ordering everywhere: both menus on the website and every Uber Eats store? Each opens again by itself at its next opening time. The Shop has its own switch.")) return;
+          switchStores(this, { open: false }, "Every store is switched off until its next opening.");
+        } else {
+          if (!confirm("Switch on online ordering everywhere: both menus on the website and every Uber Eats store? The Shop has its own switch.")) return;
+          switchStores(this, { open: true }, "Every store is switched on.");
+        }
+      })
+    ]));
 
     var box = $("stores-list");
     box.textContent = "";
