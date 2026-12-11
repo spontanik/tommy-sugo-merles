@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -23,6 +24,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JsResult;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -58,6 +60,9 @@ public class MainActivity extends Activity {
     private ConnectivityManager.NetworkCallback networkCallback;
     private OnBackInvokedCallback backCallback;
     private boolean backRegistered;
+    // A camera request from the page, waiting while Android asks the kitchen to allow the camera.
+    private PermissionRequest cameraAsk;
+    private static final int CAMERA_CODE = 7;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -170,6 +175,27 @@ public class MainActivity extends Activity {
                 return true;
             }
 
+            // The Scan button. Only our own page gets the camera, and only the camera.
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                boolean ours = HOST.equals(hostOf(request.getOrigin().toString()));
+                boolean video = false;
+                for (String r : request.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) video = true;
+                if (!ours || !video) { request.deny(); return; }
+                if (checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+                    return;
+                }
+                if (cameraAsk != null) cameraAsk.deny();
+                cameraAsk = request;
+                requestPermissions(new String[] { android.Manifest.permission.CAMERA }, CAMERA_CODE);
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (request == cameraAsk) cameraAsk = null;
+            }
+
             @Override
             public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
                 new AlertDialog.Builder(MainActivity.this).setMessage(message)
@@ -181,6 +207,18 @@ public class MainActivity extends Activity {
         });
 
         root.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != CAMERA_CODE || cameraAsk == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            cameraAsk.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+        } else {
+            cameraAsk.deny();
+        }
+        cameraAsk = null;
     }
 
     // Only our own page over https may use the printer.
