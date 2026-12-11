@@ -14,7 +14,7 @@
   if (!C || !O || !CFG || !conf.url || !conf.key || /YOUR-/.test(conf.url + conf.key)) return;
   var tiles = document.querySelectorAll(".add-tile[data-add-brand]");
   if (!tiles.length) return;
-  var MAX_QTY = C.MAX_QTY || 20;
+  var MAX_QTY = C.MAX_QTY;
 
   var style = document.createElement("style");
   style.textContent =
@@ -193,7 +193,7 @@
       var out = el("output", null, String(q)); out.setAttribute("aria-live", "polite");
       var plus = el("button", null, "+");
       plus.type = "button"; plus.setAttribute("data-am", "1"); plus.setAttribute("aria-label", "One more " + label);
-      plus.disabled = q >= max;
+      plus.disabled = max < MAX_QTY && q >= max; // at the order limit it stays live, to say who to contact for more
       st.appendChild(minus); st.appendChild(out); st.appendChild(plus);
       minus.addEventListener("click", function () {
         C.setQty(item, q - 1);
@@ -202,6 +202,7 @@
         if (next) next.focus();
       });
       plus.addEventListener("click", function () {
+        if (q >= MAX_QTY) { C.tooMany(); return; }
         C.setQty(item, Math.min(max, q + 1));
         changed();
         var next = box.querySelector('[data-am="1"]');
