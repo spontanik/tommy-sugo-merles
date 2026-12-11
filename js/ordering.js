@@ -5,7 +5,8 @@
      - the menu's add buttons are hidden: everything else, prices included, stays
        (html[data-closed~="brand"] … [data-brand="brand"] in the styles below; a brand page's body carries data-brand)
      - a banner above the menu (in the page's [data-closed-banner], so only there) says it's closed, with the brand's
-       own line ("Oh crust!", "Oh schnitz!"), and when it opens again
+       own line ("Oh crust!", "Oh schnitz!"), and when it opens again. Switched off from the kitchen during opening
+       hours, it says instead that it's busy and to check back shortly (busy() below).
    The Shop (frozen pizza and schnitz, the sauces) has one switch of its own for both brands, apart from the menus.
    While it's on, html carries data-shop-open: each page's styles then show its shop list in place of the "opening
    soon" banner. Off, or before the answer comes, the page stays as it's written: opening soon.
@@ -59,6 +60,17 @@
     return "on " + name + (ahead < 7 ? "" : " " + local.getUTCDate() + " " + local.toLocaleDateString("en-ZA", { month: "long", timeZone: "UTC" })) + " at " + time;
   }
 
+  // Closed during its opening hours because the kitchen switched it off for a while (till a set time, as the kitchen
+  // screen does: till the next opening), not off for good (infinity, as before launch).
+  function busy(r) {
+    if (!r.switched_off || !r.off_until || r.off_until === "infinity" || !r.hours) return false;
+    var now = new Date(Date.now() + 7200000); // South African time
+    var day = r.hours[DAYS[(now.getUTCDay() + 6) % 7]];
+    var hm = ("0" + now.getUTCHours()).slice(-2) + ":" + ("0" + now.getUTCMinutes()).slice(-2);
+    return Array.isArray(day) && day[0] <= hm && hm < day[1];
+  }
+  var BUSY = "Online ordering is closed for now as we are dealing with high volumes.";
+
   // Mon–Fri 11:00–21:00 · Sat 10:00–15:00
   function describe(hours) {
     var groups = [];
@@ -87,6 +99,7 @@
     var fromShop = function (l) { return l.kind === "shop"; };
     var said = closed(lines.filter(function (l) { return !fromShop(l); }).map(function (l) { return l.brand; })
       .filter(function (b, i, all) { return all.indexOf(b) === i; })).map(function (r) {
+      if (busy(r)) return (NAMES[r.brand] || r.brand) + " isn't taking online orders for now as we are dealing with high volumes. Check back again shortly.";
       return (NAMES[r.brand] || r.brand) + " isn't taking online orders right now." + (r.opens_at ? " We open again " + whenOpens(r.opens_at) + "." : "");
     });
     // Only once the answer is in: without it, as for the menus, the checkout is left to say.
@@ -104,7 +117,10 @@
     var lines = closed(mine).map(function (r) {
       return {
         head: (page === "both" ? CLOSED_LINE_BOTH : CLOSED_LINE)[r.brand] || (NAMES[r.brand] + " is closed right now."),
-        text: "Online ordering is closed." + (r.opens_at ? " We open again " + whenOpens(r.opens_at) + "." : "")
+        text: busy(r)
+          ? BUSY + (page === "both" ? " Check back again shortly." : " You can still look through the menu and check back again shortly.")
+          : "Online ordering is closed." + (r.opens_at ? " We open again " + whenOpens(r.opens_at) + "." : "") +
+            (page === "both" ? "" : " You can still look through the menu.")
       };
     });
     var banner = document.querySelector(".ordering-closed");
@@ -126,7 +142,6 @@
         banner.appendChild(head);
         banner.appendChild(p);
       });
-      if (page !== "both") banner.lastChild.textContent += " You can still look through the menu.";
     } else if (banner) {
       banner.remove();
     }
