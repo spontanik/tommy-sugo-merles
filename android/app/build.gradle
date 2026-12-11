@@ -16,8 +16,8 @@ android {
         minSdk 26
         targetSdk 36
         // Google Play wants a higher versionCode for every upload.
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
     }
 
     signingConfigs {

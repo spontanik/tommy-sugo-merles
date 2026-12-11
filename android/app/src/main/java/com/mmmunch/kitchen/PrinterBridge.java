@@ -125,11 +125,13 @@ final class PrinterBridge {
             JSONObject l = lines.getJSONObject(i);
             out.write(new byte[]{ESC, 'a', (byte) (l.optBoolean("center") ? 1 : 0)});
             out.write(new byte[]{ESC, 'E', (byte) (l.optBoolean("bold") ? 1 : 0)});
-            out.write(new byte[]{GS, '!', (byte) (l.optBoolean("big") ? 0x11 : 0x00)});
+            // big: double width and height; tall: double height only. invert: white on black.
+            out.write(new byte[]{GS, '!', (byte) (l.optBoolean("big") ? 0x11 : l.optBoolean("tall") ? 0x01 : 0x00)});
+            out.write(new byte[]{GS, 'B', (byte) (l.optBoolean("invert") ? 1 : 0)});
             out.write(plain(l.optString("t")).getBytes(StandardCharsets.US_ASCII));
             out.write('\n');
         }
-        out.write(new byte[]{GS, '!', 0, ESC, 'E', 0, ESC, 'a', 0});
+        out.write(new byte[]{GS, '!', 0, GS, 'B', 0, ESC, 'E', 0, ESC, 'a', 0});
         out.write(new byte[]{GS, 'V', 66, 4}); // feed past the cutter, then cut
         return out.toByteArray();
     }

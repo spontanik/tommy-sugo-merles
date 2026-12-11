@@ -390,7 +390,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   // The white versions, for the dark screen. From the site's root, so they load at /kitchen and at /admin/kitchen.html.
   var LOGOS = { tommy: "/tommy-seal-white.png", merles: "/images/merles-logo-white.svg" };
   var COLUMNS = [["received", "New", "new"], ["preparing", "Preparing", "prep"], ["ready", "Ready", "ready"]];
-  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,kitchen_note,customer_name,customer_phone,payment_mode,paid_at,created_at,platform_order_id,platform_state,platform_accept_by,platform_changed_at,platform_error,due_at,order_lines(brand,name,qty,position,note)";
+  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,kitchen_note,customer_name,customer_phone,payment_mode,paid_at,created_at,total,platform_order_id,platform_state,platform_accept_by,platform_changed_at,platform_error,due_at,order_lines(brand,name,qty,position,note,unit_price)";
   var ACTIVE = ["received", "preparing", "ready"];
   var GONE_MS = 1800000; // how long the screen keeps saying Uber cancelled an order, until someone taps OK
   var STORES_MS = 300000; // how often to ask whether the stores are open (Uber, mostly)
@@ -756,7 +756,6 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   // the app (window.KitchenPrinter), which sends it to the printer. In a browser it's left in the print_jobs table,
   // and the print helper on the kitchen Mac (print-helper/kitchen-printer.rb) collects it and prints it. Either way
   // the printer gets the same ticket.
-  var RULE = "--------------------------------";
   var printing = {};
   var APP_BRIDGE = IN_APP && window.KitchenPrinter ? window.KitchenPrinter : null;
   function appPrinter(bridge) {
@@ -804,28 +803,76 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     });
   }
   var PRINTER = APP_BRIDGE ? appPrinter(APP_BRIDGE) : queuePrinter();
+  // The ticket, laid out like the Uber Eats tablet's: channel and how it leaves, the name and order number in a
+  // black band, items with prices and their sauces under them, the total, when it was placed and when it's due.
+  // Lines are padded here to the paper's width (WIDTH characters; half that in big letters), so the app and the
+  // kitchen Mac's helper only have to send them.
+  var WIDTH = 32;
+  function money(n) { return "R " + (Number(n) || 0).toFixed(2).replace(".", ","); }
+  function words(text, width) {
+    var out = [], line = "";
+    String(text).split(/\s+/).filter(Boolean).forEach(function (w) {
+      while (w.length > width) { if (line) { out.push(line); line = ""; } out.push(w.slice(0, width)); w = w.slice(width); }
+      if (!line) line = w;
+      else if (line.length + 1 + w.length <= width) line += " " + w;
+      else { out.push(line); line = w; }
+    });
+    if (line || !out.length) out.push(line);
+    return out;
+  }
+  // Left text with right text at the end of its first line; the left wraps under itself if it's long.
+  function pair(left, right, width, indent) {
+    indent = indent || "";
+    var first = words(left, width - right.length - 1);
+    var rows = [first[0] + Array(width - first[0].length - right.length + 1).join(" ") + right];
+    words(first.slice(1).join(" "), width - indent.length).forEach(function (r) { if (r) rows.push(indent + r); });
+    return rows;
+  }
+  function when(d) {
+    d = new Date(d);
+    return d.toLocaleDateString("en-ZA", { day: "numeric", month: "short" }) + ", " + hhmm(d);
+  }
   function ticket(o) {
     var brands = o.brands || [];
     var mixed = brands.length > 1;
     var platform = o.channel && o.channel !== "website";
     var lines = (o.order_lines || []).slice().sort(function (a, b) { return a.position - b.position; });
-    var count = lines.reduce(function (n, l) { return n + (Number(l.qty) || 0); }, 0);
+    var rule = Array(WIDTH + 1).join("-");
     var t = [];
     function add(text, opts) { t.push(Object.assign({ t: text }, opts || {})); }
-    add(brands.map(function (b) { return (BRANDS[b] || b).toUpperCase(); }).join(" + "), { center: true, bold: true });
-    add(title(o), { center: true, bold: true, big: true });
-    if (o.customer_name) add(shortName(o.customer_name), { center: true, bold: true, big: true });
-    add((platform ? CHANNELS[o.channel] : "Website - collect") + "   " + hhmm(new Date()), { center: true });
-    if (o.due_at) add("FOR " + dueText(o), { center: true, bold: true, big: true });
-    if (o.payment_mode === "test") add("TEST ORDER", { center: true, bold: true });
-    add(RULE);
+    function addAll(rows, opts) { rows.forEach(function (r) { add(r, opts); }); }
+
+    addAll(pair(platform ? CHANNELS[o.channel] : "Website", platform ? "DELIVERY" : "COLLECTION", WIDTH), { bold: true, tall: true });
+    // The black band, in big letters: the name and the order number, or each on its own line if they don't fit.
+    var half = WIDTH / 2;
+    var name = o.customer_name ? shortName(o.customer_name) : "";
+    var ref = platform ? String(o.platform_ref || "") : "#" + o.number;
+    var band = name && name.length + ref.length + 3 <= half ? [pair(" " + name, ref + " ", half)[0]]
+      : [name, ref].filter(Boolean).map(function (x) { return (" " + x + Array(half).join(" ")).slice(0, half); });
+    addAll(band, { big: true, bold: true, invert: true });
+    add(brands.map(function (b) { return BRANDS[b] || b; }).join(" + "));
+    if (o.payment_mode === "test") add("TEST ORDER - not a real order", { bold: true });
+    add(rule);
     lines.forEach(function (l) {
-      add(l.qty + " x " + (mixed && l.brand ? "[" + (BRANDS[l.brand] || l.brand) + "] " : "") + l.name, { bold: true });
-      if (l.note) add("   >> " + l.note);
+      var at = l.name.indexOf(" · ");
+      var item = at < 0 ? l.name : l.name.slice(0, at);
+      var extras = at < 0 ? [] : l.name.slice(at + 3).split(", ");
+      var price = l.unit_price == null ? "" : money(l.unit_price * l.qty);
+      addAll(pair(l.qty + " x " + (mixed && l.brand ? "[" + (BRANDS[l.brand] || l.brand) + "] " : "") + item, price, WIDTH, "    "), { bold: true });
+      extras.forEach(function (x) { addAll(words(x, WIDTH - 4).map(function (r) { return "    " + r; })); });
+      if (l.note) addAll(words(">> " + l.note, WIDTH - 4).map(function (r) { return "    " + r; }), { bold: true });
     });
-    add(RULE);
-    if (o.kitchen_note) { add("NOTE: " + o.kitchen_note, { bold: true }); add(RULE); }
-    add(count + (count === 1 ? " item" : " items"), { center: true });
+    add(rule);
+    if (o.kitchen_note) { addAll(words("NOTE: " + o.kitchen_note, WIDTH), { bold: true }); add(rule); }
+    if (o.total != null) {
+      addAll(pair(platform ? "Paid on " + CHANNELS[o.channel] : "Amount paid", money(o.total), WIDTH), { bold: true });
+      add(rule);
+    }
+    add("Placed at " + when(o.paid_at || o.created_at));
+    if (o.due_at) add("Due at " + when(o.due_at), { bold: true, tall: true });
+    add("Printed at " + hhmm(new Date()));
+    add(rule);
+    addAll(words("Thank you for ordering from " + brands.map(function (b) { return BRANDS[b] || b; }).join(" & "), WIDTH), { center: true });
     return { lines: t };
   }
   function sendTicket(job, label, orderId) {
@@ -876,10 +923,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
         { t: "PRINTER TEST", center: true, bold: true, big: true },
         { t: "mmmunch Kitchen", center: true },
         { t: hhmm(new Date()) + (inBrowser ? "  via the kitchen Mac" : "  " + $("printer-address").value.trim()), center: true },
-        { t: RULE },
+        { t: Array(WIDTH + 1).join("-") },
         { t: "2 x Schnitz and Chips - Merle's Peri-mayo", bold: true },
         { t: "   >> No chips" },
-        { t: RULE },
+        { t: Array(WIDTH + 1).join("-") },
         { t: "If you can read this, tickets will print.", center: true }
       ] }, "the test ticket");
     });

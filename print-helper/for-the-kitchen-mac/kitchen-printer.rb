@@ -12,9 +12,8 @@
 # key, are in config.json beside it. install.command sets it to start with the Mac.
 
 require "json"
-require "net/http"
+require "open3"
 require "socket"
-require "uri"
 
 SUPABASE = "https://awazfdglfhmkejrctnkz.supabase.co"
 PUBLIC_KEY = "sb_publishable_rJD_dad-1yr-Gkavq4QdbQ_Q-UUYs3w" # the site's public key; the secret is in config.json
@@ -57,10 +56,12 @@ def encode(ticket)
   (ticket["lines"] || []).each do |l|
     out << ESC << "a" << (l["center"] ? 1 : 0).chr
     out << ESC << "E" << (l["bold"] ? 1 : 0).chr
-    out << GS << "!" << (l["big"] ? 0x11 : 0).chr
+    # big: double width and height; tall: double height only. invert: white on black.
+    out << GS << "!" << (l["big"] ? 0x11 : l["tall"] ? 0x01 : 0).chr
+    out << GS << "B" << (l["invert"] ? 1 : 0).chr
     out << plain(l["t"]).b << "\n"
   end
-  out << GS << "!\x00" << ESC << "E\x00" << ESC << "a\x00"
+  out << GS << "!\x00" << GS << "B\x00" << ESC << "E\x00" << ESC << "a\x00"
   out << GS << "V" << 66.chr << 4.chr # feed past the cutter, then cut
   out
 end
@@ -74,21 +75,20 @@ def send_to_printer(data)
   end
 end
 
+# Through the Mac's own curl rather than Ruby's HTTPS: on an older macOS, the old Ruby may not trust today's
+# certificates, while curl uses the Mac's. The request (with the secret key) goes in on stdin, never on the command
+# line, where other programs could see it.
 def rpc(name, body)
-  uri = URI("#{SUPABASE}/rest/v1/rpc/#{name}")
-  http = Net::HTTP.new(uri.host, uri.port)
-  http.use_ssl = true
-  http.open_timeout = 10
-  http.read_timeout = 15
-  req = Net::HTTP::Post.new(uri)
-  req["apikey"] = PUBLIC_KEY
-  req["Content-Type"] = "application/json"
-  req["Accept-Encoding"] = "identity" # this Ruby doesn't always unpack compressed replies
-  req.body = JSON.generate(body)
-  res = http.request(req)
-  raise "#{name} said #{res.code}: #{res.body.to_s[0, 200]}" unless res.code.to_i.between?(200, 299)
-  body = res.body.to_s.dup.force_encoding(Encoding::UTF_8)
-  body.empty? ? nil : JSON.parse(body)
+  out, err, status = Open3.capture3(
+    "/usr/bin/curl", "-sS", "--max-time", "20", "-X", "POST", "#{SUPABASE}/rest/v1/rpc/#{name}",
+    "-H", "apikey: #{PUBLIC_KEY}", "-H", "Content-Type: application/json",
+    "--data-binary", "@-", "-w", "\n%{http_code}",
+    stdin_data: JSON.generate(body), binmode: true
+  )
+  raise "couldn't reach the database: #{err.strip}" unless status.success?
+  text, _, code = out.force_encoding(Encoding::UTF_8).rpartition("\n")
+  raise "#{name} said #{code}: #{text[0, 200]}" unless code.to_i.between?(200, 299)
+  text.strip.empty? ? nil : JSON.parse(text)
 end
 
 def print_waiting
