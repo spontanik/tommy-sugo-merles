@@ -234,6 +234,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .yoco-switches .check input { width: 20px; height: 20px; }
 .yoco-switches .group > .check { font-weight: 700; }
 .yoco-switches .mods { display: flex; flex-direction: column; padding-left: 30px; }
+.yoco-picker { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.yoco-picker .yoco-switches { align-self: stretch; }
+.yoco-picker .hint { margin: 0; }
 .menu-diff { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
 .dlg .body .notice { margin: 0; }
 .dlg .body .notice p { margin: 0; }
@@ -1223,6 +1226,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     $("f-yoco").textContent = "";
     state.manualPrices = {};
     state.yocoChoices = Object.assign({}, row && row.yoco_choices);
+    state.picker = null;
     drawPrices(sectionKey);
     drawImage();
     dlg.showModal();
@@ -1274,7 +1278,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         h("label", { for: selId, text: c[1] }),
         h("select", { class: "input", id: selId, name: yocoCol, onchange: function () { drawPrices($("f-section").value); } }, yocoOptions(catalogue, link)),
         note ? h("p", { class: "hint", text: note + ", so no price shows on the site." }) : null,
-        item && state.view === "menu" ? yocoSwitches(item, catalogue) : null
+        item && state.view === "menu" ? yocoSwitches(item, catalogue) : null,
+        item && state.view === "menu" && item.item_id && !item.is_deleted ? yocoPicker(item) : null
       ]));
     });
 
@@ -1650,6 +1655,71 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       box.appendChild(h("div", { class: "group" }, [head, mods]));
     });
     return variants.length > 1 || groups.length ? box : h("p", { class: "hint", text: "No options in Yoco." });
+  }
+
+  // Which of Yoco's choice groups the linked item has at all ("Choose your sauce"). Unlike the switches above, this
+  // changes the item in Yoco itself, so the till gets it too. It saves straight away, apart from the dialog's Save.
+  // state.picker holds what's open, so it survives the redraws when a section or Yoco item is changed.
+  function yocoPicker(item) {
+    var p = state.picker && state.picker.itemId === item.item_id ? state.picker : null;
+    var redraw = function () { if (dlg.open) drawPrices($("f-section").value); };
+    var box = h("div", { class: "yoco-picker" });
+    if (!p || p.error || p.done) {
+      if (p && p.error) box.appendChild(h("p", { class: "msg err", role: "alert", text: p.error }));
+      if (p && p.done) box.appendChild(h("p", { class: "msg" + (p.warn ? " warn" : ""), role: "status", text: p.done }));
+      box.appendChild(h("button", { class: "btn ghost", type: "button", onclick: async function () {
+        var mine = state.picker = { itemId: item.item_id, loading: true };
+        redraw();
+        try {
+          var res = await yoco("item_choices", { item_id: item.item_id }, state.brand);
+          if (state.picker !== mine) return;
+          state.picker = { itemId: item.item_id, groups: res.groups, blocked: res.blocked, ticked: res.groups.filter(function (g) { return g.on; }).map(function (g) { return g.id; }) };
+        } catch (e) {
+          if (state.picker !== mine) return;
+          state.picker = { itemId: item.item_id, error: e.message };
+        }
+        redraw();
+      } }, ["Add or remove choices in Yoco"]));
+      return box;
+    }
+    if (p.loading) { box.appendChild(h("p", { class: "hint", text: "Reading the choices from Yoco…" })); return box; }
+    if (!p.groups.length) { box.appendChild(h("p", { class: "hint", text: "There are no choices in Yoco yet. Make one in Yoco first (Modifiers), then add it to this item here." })); return box; }
+    var list = h("div", { class: "yoco-switches" }, [h("div", { class: "lbl", text: "Choices this item has in Yoco" })]);
+    p.groups.forEach(function (g) {
+      var rule = g.min > 0 ? "Required" : g.max ? "Up to " + g.max : "Optional";
+      list.appendChild(h("label", { class: "check" }, [
+        h("input", { type: "checkbox", checked: p.ticked.indexOf(g.id) >= 0, disabled: !!p.blocked || !!p.saving, onchange: function () {
+          p.ticked = p.ticked.filter(function (id) { return id !== g.id; }).concat(this.checked ? [g.id] : []);
+          save.disabled = !changed();
+        } }),
+        h("span", {}, [g.name, h("small", { text: rule + (g.options.length ? ": " + g.options.join(", ") : "") })])
+      ]));
+    });
+    function changed() {
+      var was = p.groups.filter(function (g) { return g.on; }).map(function (g) { return g.id; }).sort().join(",");
+      return was !== p.ticked.slice().sort().join(",");
+    }
+    var save = h("button", { class: "btn", type: "button", disabled: !!p.blocked || !!p.saving || !changed(), onclick: async function () {
+      p.saving = true;
+      redraw();
+      try {
+        var res = await yoco("set_item_choices", { item_id: item.item_id, group_ids: p.ticked }, state.brand);
+        var fresh = await fetchYocoCatalogue(state.brand);
+        if (!fresh.error) state.yocoCatalogue = fresh.data;
+        if (state.picker === p) state.picker = { itemId: item.item_id, warn: !!res.warning, done: res.warning || "Saved in Yoco. The till and the website have the new choices now." };
+      } catch (e) {
+        p.saving = false;
+        p.failed = e.message;
+      }
+      redraw();
+    } }, [p.saving ? "Saving…" : "Save choices to Yoco"]);
+    box.appendChild(list);
+    if (p.failed) box.appendChild(h("p", { class: "msg err", role: "alert", text: p.failed }));
+    box.appendChild(h("p", { class: "hint", text: p.blocked
+      ? "These can't be changed from here: " + p.blocked
+      : "This changes the item in Yoco, so the till and the website both get it as soon as you save. Uber Eats gets it the next time you publish the menu, in Settings. To make a new choice or change what's in one, use Yoco." }));
+    if (!p.blocked) box.appendChild(save);
+    return box;
   }
 
   function yocoChoicesToSave() {

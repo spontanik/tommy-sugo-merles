@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkUpdate, itemFromSize, itemLike, itemUpdate, planPrices } from "./yoco-prices.ts";
+import { checkGroups, checkUpdate, choiceGroups, choicesBlocked, itemFromSize, itemLike, itemUpdate, itemWithGroups, planPrices } from "./yoco-prices.ts";
 
 const v = (yoco_id: string, sku: string | null, price: number | null, more = {}) =>
   ({ yoco_id, item_id: "item-" + yoco_id, name: "Thing " + yoco_id, option_label: null, sku, price, is_deleted: false, ...more });
@@ -86,4 +86,38 @@ test("a new item like another, with its own name and price", () => {
   assert.deepEqual([made.name, made.brand_id, made.category_id, made.tax_ids, made.variants, made.stock_tracking, made.default_price],
     ["Schnitz Roll", "brand-1", "cat", ["vat"], [], "none", { amount: 12500, currency: "ZAR" }]);
   assert.throws(() => itemLike(yocoItem(), " ", 100), /name/);
+});
+
+const accountGroups = () => [
+  { id: "g3", name: "Drink", min_selections: 0, max_selections: null, modifiers: [{ name: "Coke", ordinal: 1 }, { name: "Water", ordinal: 0 }] },
+  { id: "g1", name: "Sauce", min_selections: 1, max_selections: 1, modifiers: [{ name: "Peri-mayo", ordinal: 0 }] },
+  { id: "g2", name: "Add-ons", modifiers: [] },
+];
+
+test("the picker lists every group, the item's own ticked and first", () => {
+  const groups = choiceGroups(yocoItem(), accountGroups());
+  assert.deepEqual(groups.map((g) => [g.id, g.on]), [["g1", true], ["g2", false], ["g3", false]]);
+  assert.deepEqual(groups[2], { id: "g3", name: "Drink", min: 0, max: null, options: ["Water", "Coke"], on: false });
+});
+
+test("adding a group sends the item back whole, with the new group after the ones it had", () => {
+  const body = itemWithGroups(yocoItem(), ["g3", "g1", "g3"]);
+  assert.deepEqual(body.modifier_groups, [{ id: "g1", ordinal: 0 }, { id: "g3", ordinal: 1 }]);
+  assert.deepEqual(body.variants.map((x: { id: string; price: { amount: number } }) => [x.id, x.price.amount]), [["v1", 12500], ["v2", 15000]]);
+  assert.deepEqual(itemWithGroups(yocoItem(), []).modifier_groups, []);
+});
+
+test("an item that can't be sent back whole says why, and its choices stay in Yoco", () => {
+  assert.equal(choicesBlocked(yocoItem()), null);
+  assert.match(choicesBlocked({ ...yocoItem(), stock_tracking: "simple" })!, /counts its stock/);
+  assert.throws(() => itemWithGroups({ ...yocoItem(), stock_tracking: "simple" }, ["g1"]), /counts its stock/);
+});
+
+test("the check after saving choices wants exactly those groups and nothing else moved", () => {
+  const after = { ...yocoItem(), modifier_groups: [{ id: "g1", ordinal: 0 }, { id: "g3", ordinal: 1 }] };
+  assert.equal(checkGroups(yocoItem(), after, ["g3", "g1"]), null);
+  assert.match(checkGroups(yocoItem(), after, ["g1"])!, /didn't keep the choices/);
+  assert.match(checkGroups(yocoItem(), { ...after, name: "Other" }, ["g1", "g3"])!, /more than the choices/);
+  const cheaper = { ...after, variants: after.variants.map((x) => ({ ...x, price: { amount: 1, currency: "ZAR" } })) };
+  assert.match(checkGroups(yocoItem(), cheaper, ["g1", "g3"])!, /changed a price/);
 });

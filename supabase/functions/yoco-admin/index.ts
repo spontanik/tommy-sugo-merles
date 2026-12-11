@@ -8,9 +8,12 @@ import {
   getSecret,
   listLocations,
   listLocationsIfAllowed,
+  listModifierGroups,
   setSecret,
+  syncItem,
   yocoJson,
 } from "../_shared/yoco.ts";
+import { CantSend, checkGroups, choiceGroups, choicesBlocked, itemWithGroups } from "../_shared/yoco-prices.ts";
 import { accountOf, BRAND_NAMES, checkoutFetch, getPayfast, sendEmail } from "../_shared/orders.ts";
 
 const CORS = {
@@ -23,6 +26,7 @@ const reply = (body: object, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 const ITEM_EVENTS = ["item.created", "item.updated", "item.deleted"];
+const ITEM_EXPAND = "expand=category&expand=location_availability&expand=price_overrides";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -243,6 +247,60 @@ Deno.serve(async (req) => {
           html: "<p>Order emails are working.</p>",
         });
         return reply({ ...(await describe()), sentTo: auth.user.email });
+      }
+
+      // The choice groups ("Choose your sauce") one Yoco item offers, out of every group in the account.
+      case "item_choices": {
+        const { key } = await getApiKey(db, brand);
+        if (!key) return reply({ ok: false, error: "Add a Yoco API key first." });
+        const itemId = String(body.item_id ?? "");
+        if (!itemId) return reply({ ok: false, error: "This item isn't linked to Yoco." });
+        const [item, groups] = await Promise.all([
+          yocoJson(key, `/v1/items/${encodeURIComponent(itemId)}?${ITEM_EXPAND}`),
+          listModifierGroups(key),
+        ]);
+        return reply({ ok: true, name: item.name, groups: choiceGroups(item, groups), blocked: choicesBlocked(item) });
+      }
+
+      // Sets them. Yoco replaces the item whole, so it's read first, sent back with only its groups changed, read
+      // again to check nothing else moved, and then both brands' copies of it are refreshed so the menu has it at once.
+      case "set_item_choices": {
+        const { key } = await getApiKey(db, brand);
+        if (!key) return reply({ ok: false, error: "Add a Yoco API key first." });
+        const itemId = String(body.item_id ?? "");
+        const want: string[] = Array.isArray(body.group_ids) ? body.group_ids.map(String) : [];
+        if (!itemId) return reply({ ok: false, error: "This item isn't linked to Yoco." });
+        const path = `/v1/items/${encodeURIComponent(itemId)}`;
+        const [before, groups] = await Promise.all([yocoJson(key, `${path}?${ITEM_EXPAND}`), listModifierGroups(key)]);
+        const known = new Set(groups.map((g: { id: string }) => String(g.id)));
+        if (want.some((id) => !known.has(id))) return reply({ ok: false, error: "One of those choices isn't in Yoco any more. Close this and open it again." });
+        let update;
+        try {
+          update = itemWithGroups(before, want);
+        } catch (e) {
+          if (e instanceof CantSend) return reply({ ok: false, error: e.message });
+          throw e;
+        }
+        await yocoJson(key, path, { method: "PUT", body: JSON.stringify(update) });
+        const after = await yocoJson(key, `${path}?${ITEM_EXPAND}`);
+        const wrong = checkGroups(before, after, want);
+        // Each brand keeps its own copy of the shared account's items.
+        const stale: string[] = [];
+        for (const b of BRANDS) {
+          const { count } = await db.from("yoco_catalogue").select("yoco_id", { count: "exact", head: true }).eq("brand", b).eq("item_id", itemId);
+          if (!count) continue;
+          try {
+            const own = await getApiKey(db, b);
+            await syncItem(db, b, own.key ?? key, itemId);
+          } catch (_) {
+            stale.push(BRAND_NAMES[b] ?? b);
+          }
+        }
+        if (wrong) return reply({ ok: false, error: wrong });
+        return reply({
+          ok: true, name: after.name, groups: choiceGroups(after, groups),
+          warning: stale.length ? `Saved in Yoco, but the copy for ${stale.join(" and ")} couldn't be refreshed. Sync with Yoco in Settings.` : null,
+        });
       }
 
       default:

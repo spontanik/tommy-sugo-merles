@@ -105,11 +105,11 @@ export function itemUpdate(item: Json, prices: Map<string, number>): Json {
 }
 
 // What should be the same before and after: everything this doesn't mean to change.
-function shape(item: Json) {
+function shape(item: Json, withGroups = true) {
   return JSON.stringify({
     name: item?.name, brand: item?.brand_id ?? null, category: item?.category_id, type: item?.type, stock: item?.stock_tracking ?? "none",
     taxes: list(item?.taxes).map((t) => t.id).sort(),
-    groups: list(item?.modifier_groups).map((g) => g.id + ":" + g.ordinal).sort(),
+    groups: withGroups ? list(item?.modifier_groups).map((g) => g.id + ":" + g.ordinal).sort() : null,
     options: list(item?.options).map((o) => o.name + "=" + list(o.values).map((x) => x.name).join("|")),
     images: list(item?.images).map((i) => i.id),
     variants: list(item?.variants).map((v) => [v.id, v.sku, v.is_enabled, list(v.selected_options).map((s) => s.name + "=" + s.value).join(",")]),
@@ -173,4 +173,54 @@ export function itemLike(item: Json, name: string, cents: number): Json {
     location_availability: from.location_availability, modifier_groups: from.modifier_groups, options: [],
     price_overrides: [], stock_tracking: "none", variants: [],
   };
+}
+
+// ---------- An item's choices ----------
+// Which of the account's choice groups ("Choose your sauce") an item offers. Like a price, Yoco only takes this as the
+// whole item sent back, so the same limits apply. Groups the item already has keep their order, and new ones go last.
+export type ChoiceGroup = { id: string; name: string; min: number; max: number | null; options: string[]; on: boolean };
+
+const byOrdinal = (a: Json, b: Json) => (a.ordinal ?? 0) - (b.ordinal ?? 0);
+
+// Every group in the account, as the picker shows it, with the item's own ticked and first.
+export function choiceGroups(item: Json, groups: Json[]): ChoiceGroup[] {
+  const has = [...list(item?.modifier_groups)].sort(byOrdinal).map((g) => String(g.id));
+  const place = (id: string) => (has.indexOf(id) < 0 ? has.length : has.indexOf(id));
+  return list(groups)
+    .map((g) => ({
+      id: String(g.id), name: String(g.name ?? ""), min: Number(g.min_selections ?? 0), max: g.max_selections ?? null,
+      options: [...list(g.modifiers)].sort(byOrdinal).map((m) => String(m.name ?? "")), on: has.includes(String(g.id)),
+    }))
+    .sort((a, b) => place(a.id) - place(b.id) || a.name.localeCompare(b.name));
+}
+
+// Why the item's choices can't be changed from here, or null.
+export function choicesBlocked(item: Json): string | null {
+  try {
+    itemUpdate(item, new Map());
+    return null;
+  } catch (e) {
+    if (e instanceof CantSend) return e.message;
+    throw e;
+  }
+}
+
+export function itemWithGroups(item: Json, groupIds: string[]): Json {
+  const body = itemUpdate(item, new Map());
+  const want = [...new Set(groupIds.map(String))];
+  const kept = [...list(item.modifier_groups)].sort(byOrdinal).map((g) => String(g.id)).filter((id) => want.includes(id));
+  body.modifier_groups = [...kept, ...want.filter((id) => !kept.includes(id))].map((id, ordinal) => ({ id, ordinal }));
+  return body;
+}
+
+// Checks Yoco kept the item as it was, with exactly these groups. Returns what's wrong, or null.
+export function checkGroups(before: Json, after: Json, groupIds: string[]): string | null {
+  if (shape(before, false) !== shape(after, false)) return "Yoco changed more than the choices. Check the item in Yoco.";
+  for (const v of list(after?.variants)) {
+    const was = list(before?.variants).find((b) => b.id === v.id)?.price?.amount;
+    if (v.price?.amount !== was) return "Yoco changed a price. Check the item in Yoco.";
+  }
+  const got = list(after?.modifier_groups).map((g) => String(g.id)).sort().join(",");
+  if (got !== [...new Set(groupIds.map(String))].sort().join(",")) return "Yoco didn't keep the choices. Check the item in Yoco.";
+  return null;
 }
