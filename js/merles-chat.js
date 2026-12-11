@@ -1,7 +1,7 @@
 /* The Merle's home page's opening: a chat, like a phone's messages, in the empty frame. A friend's bubble shows typing
    dots, then "Keen for schnitz tonight?" types itself out; your reply shows typing dots, then "Let's get schnitzfaced."
    types out, sends and is read. The chat fades as the big MERLE'S wordmark comes in as the heading, Merle drops onto the
-   top of the frame, and the buttons come in. It plays every time the home page opens (the inline script before <main data-view="home"> in
+   top of the frame, and the buttons come in. It plays the first time the home page opens in a browser session (the inline script before <main data-view="home"> in
    merles-schnitz.html sets html.mchat before the frame is drawn). A click, tap or key press skips it. ?chat=off skips it,
    and ?chat-t=6000 holds it at that moment (in ms), for checking one step of it. */
 (function () {

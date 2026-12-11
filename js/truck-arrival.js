@@ -1,7 +1,8 @@
 /* The events page hero: the Tommy Sugo truck drives in on its pizza wheels along the road under the buttons, stops in the empty right
    half (on a phone, in its own strip under the buttons), folds its hatch up into an awning and opens for service:
    oven glow, bunting bulbs, an OPEN sign and steam from the flue. It plays once, the first time the hero is on
-   screen, then keeps a small idle loop while the hero is visible. People who ask for less motion see it parked and
+   screen, then keeps a small idle loop while the hero is visible. Once per browser session (js/once-per-session.js):
+   coming back, the truck is already parked and open, with the idle loop. People who ask for less motion see it parked and
    open, still. The drawing is in events.html (#tk-stage); this lays it out to match the page and moves it. */
 (function () {
   if (!document.getElementById("tk-stage")) return;
@@ -218,9 +219,10 @@
 
   // ---- Playback: once, from the first time the hero is seen; then the idle loop while it's on screen ----
   var start = null, visible = false, raf = null, lastT = 0;
+  var once = window.OncePerSession, already = !!(once && once.seen("events"));
   function frame(now) {
-    if (start == null) start = now;
-    lastT = reduce ? TOTAL : Math.min(TOTAL, now - start);
+    if (start == null) { start = now; if (once && !already) once.mark("events"); }
+    lastT = reduce || already ? TOTAL : Math.min(TOTAL, now - start);
     render(lastT, now);
     raf = visible && !reduce ? requestAnimationFrame(frame) : null;
   }
@@ -229,8 +231,8 @@
     visible = isVisible;
     if (visible && !raf && !reduce) raf = requestAnimationFrame(frame);
   }
-  render(reduce ? TOTAL : 0, 0);
-  if (reduce) lastT = TOTAL;
+  render(reduce || already ? TOTAL : 0, 0);
+  if (reduce || already) lastT = TOTAL;
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(function (entries) { seen(entries[0].isIntersecting); }).observe(hero);
   } else {
