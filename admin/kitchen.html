@@ -214,6 +214,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 /* Stores: online ordering on and off, for each brand's website and Uber Eats store */
 .stores-all .store-row { align-items: flex-start; }
 .stores-all .hint { margin-top: 4px; }
+#scan { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+#scan form { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.scan-view { position: relative; background: #000; aspect-ratio: 1; overflow: hidden; }
+.scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-view::after { content: ""; position: absolute; inset: 18%; border: 4px solid var(--ready); pointer-events: none; }
+.scan-says { min-height: 1.4em; font-weight: 700; }
+.scan-says.bad { color: var(--late, #ff6b6b); }
 #printer form { display: flex; flex-direction: column; gap: 14px; padding: 20px; width: min(520px, calc(100vw - 32px)); }
 .printer-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .stores-list > section { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-top: 2px solid var(--line); }
@@ -268,6 +275,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
         <!-- Hidden for now: orders aren't typed in by hand. Take "hidden" off to bring a button back. -->
         <button class="btn go" type="button" data-add="uber_eats" hidden>+ Uber Eats</button>
         <button class="btn go" type="button" data-add="mr_d" hidden>+ Mr D</button>
+        <button class="btn go" type="button" id="scan-btn">Scan</button>
         <button class="btn ghost" type="button" id="stores-btn">Stores</button>
         <button class="btn ghost" type="button" id="printer-btn" hidden>Printer</button>
         <button class="btn ghost" type="button" id="compact" aria-pressed="false">Small cards</button>
@@ -362,6 +370,16 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     <p class="hint">Online ordering for each brand. Switched off, a store stays closed until its next opening time, then opens by itself. Opening hours are set in Admin.</p>
     <div class="stores-all" id="stores-all"></div>
     <div class="stores-list" id="stores-list"></div>
+    <button class="btn ghost" type="submit">Close</button>
+  </form>
+</dialog>
+
+<dialog id="scan" aria-labelledby="scan-title">
+  <form method="dialog">
+    <h3 id="scan-title">Scan a pick-up code</h3>
+    <p class="hint">Point the camera at the QR code on the customer's order page. The order is marked collected.</p>
+    <div class="scan-view"><video id="scan-video" playsinline muted></video></div>
+    <p class="scan-says" id="scan-says" role="status"></p>
     <button class="btn ghost" type="submit">Close</button>
   </form>
 </dialog>
@@ -636,6 +654,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       state.lastOk = new Date();
       $("offline").hidden = true;
       took(res.data);
+      if (scanned) collectScanned();
     }
     state.timer = setTimeout(poll, POLL_MS);
   }
@@ -721,6 +740,132 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     el.textContent = m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
     var counts = o.status !== "ready";
     el.className = "age" + (counts && m >= LATE_MIN ? " late" : counts && m >= WARN_MIN ? " warn" : "");
+  }
+
+  // ---------- Pick-up QR code ----------
+  // The customer's order page shows a QR code: this page's address with ?collect=<order number>-<collection code>.
+  // Scanned by someone signed in to the kitchen, it hands the order over: marked collected, as if the code was typed.
+  var scanned = (function () {
+    var m = /[?&]collect=(\d+)-(\d{4})(?:&|$)/.exec(location.search);
+    return m ? { number: Number(m[1]), code: m[2] } : null;
+  })();
+  if (/[?&]collect=/.test(location.search)) {
+    if (!scanned) setTimeout(function () { toast("That QR code isn't an order's pick-up code.", true); }, 0);
+    history.replaceState(null, "", location.pathname + location.hash);
+  }
+
+  // The Scan button: the camera, inside this screen. Chrome and Android read QR codes themselves (BarcodeDetector);
+  // Safari gets the jsQR library, fetched the first time it's needed.
+  var scanner = { stream: null, timer: null, detector: null };
+  var JSQR = { src: "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js", sri: "sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx" };
+
+  function scanSays(text, bad) { var p = $("scan-says"); p.textContent = text; p.className = "scan-says" + (bad ? " bad" : ""); }
+
+  function loadJsQR() {
+    if (window.jsQR) return Promise.resolve();
+    return new Promise(function (ok, bad) {
+      var t = document.createElement("script");
+      t.src = JSQR.src; t.integrity = JSQR.sri; t.crossOrigin = "anonymous";
+      t.onload = ok; t.onerror = function () { bad(new Error("Couldn't load the QR reader. Check the Wi-Fi.")); };
+      document.head.appendChild(t);
+    });
+  }
+
+  async function startScan() {
+    stopScan();
+    scanSays("Starting the camera…");
+    $("scan").showModal();
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("This screen can't use a camera. Scan with a phone's camera instead.");
+      var native = false;
+      if ("BarcodeDetector" in window) {
+        try { native = (await BarcodeDetector.getSupportedFormats()).indexOf("qr_code") >= 0; } catch (e) {}
+      }
+      if (native) scanner.detector = new BarcodeDetector({ formats: ["qr_code"] });
+      else await loadJsQR();
+      scanner.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      if (!$("scan").open) { stopScan(); return; }
+      var video = $("scan-video");
+      video.srcObject = scanner.stream;
+      await video.play();
+      scanSays("Looking for a QR code…");
+      scanFrame();
+    } catch (e) {
+      stopScan();
+      var denied = e && (e.name === "NotAllowedError" || e.name === "SecurityError");
+      scanSays(denied ? "The camera isn't allowed. Allow camera access for this screen, then try again." :
+        e && e.name === "NotFoundError" ? "No camera found on this screen." : (e.message || String(e)), true);
+    }
+  }
+
+  function stopScan() {
+    clearTimeout(scanner.timer);
+    scanner.timer = null;
+    if (scanner.stream) scanner.stream.getTracks().forEach(function (t) { t.stop(); });
+    scanner.stream = null;
+    $("scan-video").srcObject = null;
+  }
+
+  var scanCanvas = document.createElement("canvas");
+  async function scanFrame() {
+    if (!scanner.stream) return;
+    var video = $("scan-video"), text = null;
+    try {
+      if (video.readyState >= 2 && video.videoWidth) {
+        if (scanner.detector) {
+          var found = await scanner.detector.detect(video);
+          if (found.length) text = found[0].rawValue;
+        } else {
+          var w = Math.min(640, video.videoWidth), hgt = Math.round(w * video.videoHeight / video.videoWidth);
+          scanCanvas.width = w; scanCanvas.height = hgt;
+          var cx = scanCanvas.getContext("2d", { willReadFrequently: true });
+          cx.drawImage(video, 0, 0, w, hgt);
+          var code = window.jsQR(cx.getImageData(0, 0, w, hgt).data, w, hgt, { inversionAttempts: "dontInvert" });
+          if (code) text = code.data;
+        }
+      }
+    } catch (e) {}
+    if (text) {
+      var m = /[?&]collect=(\d+)-(\d{4})(?:&|$)/.exec(text);
+      if (m) {
+        stopScan();
+        $("scan").close();
+        scanned = { number: Number(m[1]), code: m[2] };
+        collectScanned();
+        return;
+      }
+      scanSays("That QR code isn't an order's pick-up code.", true);
+    }
+    if (scanner.stream) scanner.timer = setTimeout(scanFrame, 150);
+  }
+
+  $("scan-btn").addEventListener("click", startScan);
+  // The close event comes a moment later: if the scanner was opened again meanwhile, its camera stays on.
+  $("scan").addEventListener("close", function () { if (!$("scan").open) stopScan(); });
+
+  async function collectScanned() {
+    var s = scanned;
+    scanned = null;
+    var o = state.orders.find(function (x) { return x.number === s.number && x.channel === "website"; });
+    if (!o) {
+      toast("Order #" + s.number + " isn't in the kitchen: it may already be collected or cancelled.", true);
+      return;
+    }
+    var name = title(o) + (o.customer_name ? " " + shortName(o.customer_name) : "");
+    try {
+      if (o.status !== "ready") {
+        if (!confirm(name + " isn't marked ready yet. Hand it over and mark it collected?")) return;
+        if (o.status === "received") await call("set_status", { id: o.id, status: "preparing" });
+        await call("set_status", { id: o.id, status: "ready" });
+      }
+      await call("collect", { id: o.id, code: s.code });
+      toast(name + " collected.");
+      beep(1);
+    } catch (e) {
+      toast(e.message, true);
+    }
+    state.sig = "";
+    poll();
   }
 
   async function call(action, extra) {
