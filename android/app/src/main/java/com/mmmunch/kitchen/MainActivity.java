@@ -30,6 +30,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.ValueCallback;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -40,7 +41,8 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 /**
- * The kitchen screen (admin.mmmunch.com/kitchen) as an app: full screen, the tablet stays awake,
+ * The kitchen screen (admin.mmmunch.com/kitchen) as an app, with the admin a tap away as on the web
+ * (the kitchen's Admin button and the admin's Kitchen button): full screen, the tablet stays awake,
  * the new-order ring needs no tap first, and it comes back by itself after the internet drops.
  */
 public class MainActivity extends Activity {
@@ -63,6 +65,9 @@ public class MainActivity extends Activity {
     // A camera request from the page, waiting while Android asks the kitchen to allow the camera.
     private PermissionRequest cameraAsk;
     private static final int CAMERA_CODE = 7;
+    // A photo the admin asked to upload, waiting while the tablet's file picker is open.
+    private ValueCallback<Uri[]> filesAsk;
+    private static final int FILES_CODE = 8;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -191,6 +196,21 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[] { android.Manifest.permission.CAMERA }, CAMERA_CODE);
             }
 
+            // Admin's "Upload photo" buttons: the tablet's own picker for photos and files.
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (filesAsk != null) filesAsk.onReceiveValue(null);
+                filesAsk = callback;
+                try {
+                    startActivityForResult(params.createIntent(), FILES_CODE);
+                } catch (ActivityNotFoundException e) {
+                    filesAsk = null;
+                    callback.onReceiveValue(null);
+                    return false;
+                }
+                return true;
+            }
+
             @Override
             public void onPermissionRequestCanceled(PermissionRequest request) {
                 if (request == cameraAsk) cameraAsk = null;
@@ -219,6 +239,15 @@ public class MainActivity extends Activity {
             cameraAsk.deny();
         }
         cameraAsk = null;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != FILES_CODE || filesAsk == null) return;
+        filesAsk.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        filesAsk = null;
     }
 
     // Only our own page over https may use the printer.

@@ -310,6 +310,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     </div>
     <div class="who">
       <span id="who-email"></span>
+      <a class="btn ghost" id="to-kitchen" href="/kitchen">Kitchen</a>
       <button class="btn ghost" type="button" data-sign-out>Sign out</button>
     </div>
   </div>
@@ -543,6 +544,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   var STORE_KEY = "housemates-admin";
   // The kitchen screen: /kitchen on admin.mmmunch.com, kitchen.html beside this page anywhere else (a local copy).
   var KITCHEN_URL = /\/admin\//.test(location.pathname) ? "kitchen.html" : "/kitchen";
+  // The kitchen screen's Admin button brings admins here; this one takes them back.
+  document.getElementById("to-kitchen").href = KITCHEN_URL;
   var PAGE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/; // same check as brands.page
   var PRICE_TEXT = {
     cd: "Collect and Deliver",
