@@ -216,6 +216,21 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .scope-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
 .section-note + .scope-switch { margin-top: 16px; }
 .scope-switch .btn[aria-pressed="false"] { background: transparent; color: inherit; }
+/* Reports: how many orders came in through each channel over a chosen time. */
+.report-intro { margin: 24px 0 12px; max-width: 70ch; }
+.report-dates { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 8px; }
+.report-dates .fld { width: 170px; }
+.report-range { margin-top: 24px; font-size: 15px; color: var(--muted); }
+.report { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.report li { display: grid; grid-template-columns: minmax(120px, 30%) 1fr 130px; align-items: center; gap: 12px; }
+.report.products .name { font-weight: 500; }
+.report .name { font-weight: 700; }
+.report .bar { height: 28px; background: var(--raised); }
+.report .bar span { display: block; height: 100%; background: var(--ink); min-width: 2px; }
+.report .num { text-align: right; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.report .num small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+.report li.total { border-top: 2px solid var(--ink); padding-top: 12px; }
+.report li.total .bar { background: none; }
 .tag.brand-tommy { background: #000; color: #f2f2f2; }
 .tag.brand-merles { background: #f2f2f2; color: #000; border: 2px solid #000; }
 .orders { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -335,6 +350,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     </div>
     <div class="tabs" role="tablist" aria-label="Sections of the admin">
       <button class="tab" type="button" role="tab" id="tab-orders" data-view-btn="orders" aria-controls="panel" aria-selected="false">Orders</button>
+      <button class="tab" type="button" role="tab" id="tab-reports" data-view-btn="reports" aria-controls="panel" aria-selected="false">Reports</button>
       <button class="tab" type="button" role="tab" id="tab-menu" data-view-btn="menu" aria-controls="panel" aria-selected="false">Menu</button>
       <button class="tab" type="button" role="tab" id="tab-shop" data-view-btn="shop" aria-controls="panel" aria-selected="false">Shop</button>
       <button class="tab" type="button" role="tab" id="tab-products" data-view-btn="products" aria-controls="panel" aria-selected="false">Products</button>
@@ -544,8 +560,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 
   // "both" is the part for what the brands share: their orders together, the product list, the events and gallery pages,
   // and the accounts behind both sites. Everything else belongs to one brand.
-  var BRAND_VIEWS = ["orders", "menu", "shop", "settings"];
-  var VIEWS = { tommy: BRAND_VIEWS, merles: BRAND_VIEWS, both: ["orders", "products", "events", "gallery", "settings"] };
+  var BRAND_VIEWS = ["orders", "reports", "menu", "shop", "settings"];
+  var VIEWS = { tommy: BRAND_VIEWS, merles: BRAND_VIEWS, both: ["orders", "reports", "products", "events", "gallery", "settings"] };
   function isShared() { return state.brand === "both"; }
 
   function parseRoute(hash) {
@@ -854,6 +870,11 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       loadOrders(seq, true);
       return;
     }
+    if (view === "reports") {
+      drawChrome();
+      drawReports();
+      return;
+    }
     if (view === "events") {
       var ev = await db.from("circuit_events").select("*").order("starts_on").order("name");
       if (seq !== loadSeq) return;
@@ -1059,6 +1080,158 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
       h("div", { class: "section-head" }, [h("h2", {}, ["Finished", h("span", { class: "count", text: plural(done.length, "order") })])]),
       h("ul", { class: "orders" }, done.map(orderCard))
     ]));
+  }
+
+  // ---------- Reports tab ----------
+  // How many orders came in through each channel, for a quick range or the days picked. An order counts once it's
+  // paid (paid_at, which also places it in time), for the store whose items it holds; test and cancelled orders are
+  // left out, and the cancelled ones are shown on their own. Days run midnight to midnight, South African time.
+  var REPORT_CHANNELS = ["website", "mr_d", "uber_eats"];
+  var REPORT_RANGES = [["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["month", "Last month"],
+    ["3m", "Last 3 months"], ["year", "Last year"], ["custom", "Pick dates"]];
+  var report = { range: "today", from: "", to: "" };
+  var reportSeq = 0;
+
+  function sastDay(d) { // "YYYY-MM-DD" for the day it is in South Africa at that moment
+    return new Date(d.getTime() + 2 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  function dayStart(day) { return new Date(day + "T00:00:00+02:00"); }
+  function addDays(day, n) { return sastDay(new Date(dayStart(day).getTime() + n * 86400000 + 3600000)); }
+  function reportDays() {
+    var today = sastDay(new Date());
+    switch (report.range) {
+      case "today": return [today, today];
+      case "yesterday": return [addDays(today, -1), addDays(today, -1)];
+      case "7d": return [addDays(today, -6), today];
+      case "month": return [addDays(today, -29), today];
+      case "3m": return [addDays(today, -89), today];
+      case "year": return [addDays(today, -364), today];
+      default:
+        if (!report.from || !report.to) return null;
+        return report.from <= report.to ? [report.from, report.to] : [report.to, report.from];
+    }
+  }
+  function dayLabel(day) {
+    return dayStart(day).toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Johannesburg" });
+  }
+
+  // Every order in the range, a page at a time (the database hands out 1000 rows per request).
+  async function reportOrders(days) {
+    var rows = [], PAGE = 1000;
+    for (var from = 0; ; from += PAGE) {
+      var q = db.from("orders").select("id,channel,status,brands,order_lines(brand,name,qty,unit_price)")
+        .gte("paid_at", dayStart(days[0]).toISOString())
+        .lt("paid_at", dayStart(addDays(days[1], 1)).toISOString())
+        .or("payment_mode.is.null,payment_mode.neq.test");
+      q = isShared() ? q.overlaps("brands", YOCO_BRANDS) : q.contains("brands", [state.brand]);
+      var res = await q.order("paid_at").order("id").range(from, from + PAGE - 1);
+      if (res.error) throw res.error;
+      rows = rows.concat(res.data);
+      if (res.data.length < PAGE) return rows;
+    }
+  }
+
+  // Adds the orders up. At one store, only that store's items count towards the value and the products; with both
+  // brands, everything does. A product is its name without the sauce or size picked ("Margherita", not
+  // "Margherita · Large").
+  function addUp(orders) {
+    var by = {}, products = {}, cancelled = 0;
+    REPORT_CHANNELS.forEach(function (c) { by[c] = { orders: 0, value: 0 }; });
+    orders.forEach(function (o) {
+      if (o.status === "cancelled") { cancelled++; return; }
+      var ch = by[o.channel] || (by[o.channel] = { orders: 0, value: 0 });
+      ch.orders++;
+      (o.order_lines || []).forEach(function (l) {
+        if (!isShared() && l.brand && l.brand !== state.brand) return;
+        var value = (Number(l.unit_price) || 0) * (Number(l.qty) || 0);
+        ch.value += value;
+        var at = l.name.indexOf(" · ");
+        var name = at < 0 ? l.name : l.name.slice(0, at);
+        var key = (isShared() ? (l.brand || "") + "|" : "") + name;
+        var p = products[key] || (products[key] = { name: name, brand: l.brand, qty: 0, value: 0 });
+        p.qty += Number(l.qty) || 0;
+        p.value += value;
+      });
+    });
+    var list = Object.keys(products).map(function (k) { return products[k]; })
+      .sort(function (a, b) { return b.value - a.value || b.qty - a.qty || a.name.localeCompare(b.name); });
+    return { by: by, products: list, cancelled: cancelled };
+  }
+
+  function reportRow(name, barPct, main, sub, cls) {
+    return h("li", { class: cls || "" }, [
+      h("span", { class: "name", text: name }),
+      h("span", { class: "bar", "aria-hidden": "true" }, barPct == null ? [] : [h("span", { style: "width:" + barPct + "%" })]),
+      h("span", { class: "num" }, [main, sub ? h("small", { text: sub }) : null])
+    ]);
+  }
+
+  function drawReports() {
+    var box = $("panel");
+    box.textContent = "";
+    var picks = h("div", { class: "scope-switch" }, REPORT_RANGES.map(function (r) {
+      return h("button", { class: "btn small", type: "button", "aria-pressed": report.range === r[0] ? "true" : "false", text: r[1],
+        onclick: function () { report.range = r[0]; drawReports(); } });
+    }));
+    box.appendChild(h("p", { class: "hint report-intro", text: (isShared() ? "Both brands" : brandInfo(state.brand).label) +
+      ": paid orders, not counting test or cancelled orders. Values are what the items were sold for" +
+      (isShared() ? "." : ", counting only " + brandInfo(state.brand).label + "'s items in an order with both brands' food.") +
+      " Mr D orders typed in on the kitchen screen are valued at our own prices." }));
+    box.appendChild(picks);
+    if (report.range === "custom") {
+      var today = sastDay(new Date());
+      if (!report.from) report.from = addDays(today, -6);
+      if (!report.to) report.to = today;
+      function dateField(id, label, key) {
+        return h("div", { class: "fld" }, [h("label", { for: id, text: label }),
+          h("input", { class: "input", id: id, type: "date", value: report[key], max: today,
+            onchange: function (e) { report[key] = e.target.value; drawReports(); } })]);
+      }
+      box.appendChild(h("div", { class: "report-dates" }, [dateField("rep-from", "From", "from"), dateField("rep-to", "To", "to")]));
+    }
+    var days = reportDays();
+    var range = h("p", { class: "report-range" });
+    var body = h("div", {}, [h("p", { class: "empty-row", text: "Adding up the orders…" })]);
+    box.appendChild(range);
+    box.appendChild(body);
+    if (!days) { range.textContent = "Pick both days."; body.textContent = ""; return; }
+    range.textContent = days[0] === days[1] ? dayLabel(days[0]) : dayLabel(days[0]) + " to " + dayLabel(days[1]);
+    var seq = ++reportSeq;
+    reportOrders(days).then(function (orders) {
+      if (seq !== reportSeq || state.view !== "reports") return;
+      var r = addUp(orders);
+      body.textContent = "";
+      var channels = Object.keys(r.by);
+      var totalOrders = 0, totalValue = 0, top = 1;
+      channels.forEach(function (c) { totalOrders += r.by[c].orders; totalValue += r.by[c].value; top = Math.max(top, r.by[c].orders); });
+
+      var byChannel = h("ul", { class: "report" });
+      channels.forEach(function (c) {
+        var x = r.by[c];
+        byChannel.appendChild(reportRow(CHANNEL_LABELS[c] || c, x.orders * 100 / top, String(x.orders),
+          money(x.value) + (totalOrders ? " · " + Math.round(x.orders * 100 / totalOrders) + "%" : "")));
+      });
+      byChannel.appendChild(reportRow("All orders", null, String(totalOrders), money(totalValue) +
+        (totalOrders ? " · " + money(totalValue / totalOrders) + " each" : ""), "total"));
+      body.appendChild(h("section", { class: "section" }, [
+        h("div", { class: "section-head" }, [h("h2", {}, ["Orders by channel", h("span", { class: "count", text: plural(totalOrders, "order") + " · " + money(totalValue) })])]),
+        byChannel,
+        r.cancelled ? h("p", { class: "empty-row", text: plural(r.cancelled, "cancelled order") + " not counted." }) : null
+      ]));
+
+      var topValue = r.products.length ? Math.max(r.products[0].value, 1) : 1;
+      body.appendChild(h("section", { class: "section" }, [
+        h("div", { class: "section-head" }, [h("h2", {}, ["Sales by product", h("span", { class: "count", text: plural(r.products.length, "product") })])]),
+        r.products.length ? h("ul", { class: "report products" }, r.products.map(function (p) {
+          return reportRow(p.name + (isShared() && p.brand ? " (" + brandInfo(p.brand).label + ")" : ""), p.value * 100 / topValue,
+            money(p.value), p.qty + " sold");
+        })) : h("p", { class: "empty-row", text: "Nothing sold in this time." })
+      ]));
+    }).catch(function (e) {
+      if (seq !== reportSeq) return;
+      body.textContent = "";
+      body.appendChild(h("p", { class: "empty-row", text: "Couldn't add up the orders: " + (e.message || e) }));
+    });
   }
 
   // ---------- Menu and Shop tabs ----------
