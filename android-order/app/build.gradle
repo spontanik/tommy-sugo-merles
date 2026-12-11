@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Signed with the same Play upload key as the kitchen apps: android/keystore.properties (not in git).
+def keystoreFile = rootProject.file('../android/keystore.properties')
+def keystore = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
+
+android {
+    namespace 'com.mmmunch.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.mmmunch.app'
+        minSdk 26
+        targetSdk 36
+        // Google Play wants a higher versionCode for every upload.
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            release {
+                storeFile new File(keystoreFile.parentFile, keystore['storeFile'])
+                storePassword keystore['storePassword']
+                keyAlias keystore['keyAlias']
+                keyPassword keystore['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystoreFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
