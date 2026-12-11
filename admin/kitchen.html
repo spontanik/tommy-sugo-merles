@@ -326,12 +326,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 <dialog id="printer" aria-labelledby="printer-title">
   <form method="dialog" id="printer-form">
     <h3 id="printer-title">Printer</h3>
-    <p class="hint">A ticket prints when an Uber Eats order is accepted, and when any other order is started. The receipt printer must be on the same Wi-Fi as this tablet.</p>
-    <div class="fld"><label for="printer-address">Printer's address</label><input class="input" id="printer-address" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.8.27"></div>
+    <p class="hint">A ticket prints when an Uber Eats order is accepted, and when any other order is started. <span id="printer-where">The receipt printer must be on the same Wi-Fi as this tablet.</span></p>
+    <p class="hint" id="printer-helper" hidden></p>
+    <div class="fld" id="printer-address-row"><label for="printer-address">Printer's address</label><input class="input" id="printer-address" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.8.27"></div>
     <p class="hint" id="printer-err" role="alert" hidden></p>
     <div class="printer-btns">
-      <button class="btn go" type="button" id="printer-save">Save</button>
-      <button class="btn ghost" type="button" id="printer-test">Print a test ticket</button>
+      <button class="btn go printer-on" type="button" id="printer-save">Save</button>
+      <button class="btn ghost printer-on" type="button" id="printer-test">Print a test ticket</button>
       <button class="btn ghost" type="submit">Close</button>
     </div>
   </form>
@@ -750,10 +751,59 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     return web;
   }
 
-  // ---------- Tickets on the receipt printer (in the Android app only: a web page can't reach a printer) ----------
-  var PRINTER = IN_APP && window.KitchenPrinter ? window.KitchenPrinter : null;
+  // ---------- Tickets on the receipt printer ----------
+  // A web page can't reach a printer, so a ticket goes one of two ways. In the Android kitchen app it goes straight to
+  // the app (window.KitchenPrinter), which sends it to the printer. In a browser it's left in the print_jobs table,
+  // and the print helper on the kitchen Mac (print-helper/kitchen-printer.rb) collects it and prints it. Either way
+  // the printer gets the same ticket.
   var RULE = "--------------------------------";
   var printing = {};
+  var APP_BRIDGE = IN_APP && window.KitchenPrinter ? window.KitchenPrinter : null;
+  function appPrinter(bridge) {
+    return {
+      print: function (job) {
+        return new Promise(function (resolve) {
+          var id = String(Date.now()) + Math.random().toString(36).slice(2);
+          printing[id] = resolve;
+          try { bridge.print(JSON.stringify(job), id); }
+          catch (e) { delete printing[id]; resolve({ ok: false, error: "" }); }
+        });
+      }
+    };
+  }
+  // The app answers here once the printer has taken the ticket, or couldn't be reached.
+  window.KitchenPrinted = function (id, ok, error) {
+    var done = printing[id];
+    delete printing[id];
+    if (done) done({ ok: ok, error: error });
+  };
+  var QUEUE_WAIT = 25000; // the helper looks every 3 seconds; this long without a print means something's wrong
+  function queuePrinter() {
+    return {
+      print: function (job, orderId, label) {
+        return db.from("print_jobs").insert({ order_id: orderId || null, label: label, ticket: job }).select("id").single()
+          .then(function (res) {
+            if (res.error) return { ok: false, error: "Couldn't send it to the printer." };
+            return watchJob(res.data.id, Date.now());
+          });
+      }
+    };
+  }
+  function watchJob(id, since) {
+    return new Promise(function (resolve) {
+      function look() {
+        db.from("print_jobs").select("printed_at, error").eq("id", id).maybeSingle().then(function (res) {
+          var j = res.data;
+          if (j && j.printed_at) return resolve({ ok: true });
+          if (j && j.error) return resolve({ ok: false, error: j.error });
+          if (Date.now() - since > QUEUE_WAIT) return resolve({ ok: false, error: "It hasn't printed yet. Is the kitchen Mac on and awake?" });
+          setTimeout(look, 3000);
+        });
+      }
+      setTimeout(look, 3000);
+    });
+  }
+  var PRINTER = APP_BRIDGE ? appPrinter(APP_BRIDGE) : queuePrinter();
   function ticket(o) {
     var brands = o.brands || [];
     var mixed = brands.length > 1;
@@ -778,40 +828,54 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     add(count + (count === 1 ? " item" : " items"), { center: true });
     return { lines: t };
   }
-  function sendTicket(job, label) {
-    var id = String(Date.now()) + Math.random().toString(36).slice(2);
-    printing[id] = label;
-    try { PRINTER.print(JSON.stringify(job), id); }
-    catch (e) { delete printing[id]; toast("Couldn't print " + label + ".", true); }
+  function sendTicket(job, label, orderId) {
+    PRINTER.print(job, orderId, label).then(function (r) {
+      if (!r || !r.ok) toast("Couldn't print " + label + ". " + ((r && r.error) || ""), true);
+      else if (label === "the test ticket") toast("The test ticket printed.");
+    });
   }
-  function printOrder(o) { if (PRINTER) sendTicket(ticket(o), title(o)); }
-  // The app answers here once the printer has taken the ticket, or couldn't be reached.
-  window.KitchenPrinted = function (id, ok, error) {
-    var label = printing[id];
-    delete printing[id];
-    if (!ok) toast("Couldn't print " + (label || "the ticket") + ". " + error, true);
-    else if (label === "the test ticket") toast("Test ticket sent to the printer.");
-  };
-  if (PRINTER) {
+  function printOrder(o) { sendTicket(ticket(o), title(o), o.id); }
+
+  // The Printer window: in the app, the printer's address; in a browser, whether the kitchen Mac's helper is there.
+  (function () {
+    var inBrowser = !APP_BRIDGE;
     $("printer-btn").hidden = false;
+    $("printer-address-row").hidden = inBrowser;
+    $("printer-save").hidden = inBrowser;
+    if (inBrowser) $("printer-where").textContent = "Tickets print through the kitchen Mac, which must be on, awake and on the same Wi-Fi as the receipt printer.";
+    function problem(text) { $("printer-err").textContent = text; $("printer-err").hidden = !text; }
+    function helperStatus() {
+      var el = $("printer-helper");
+      el.hidden = false;
+      el.textContent = "Checking the kitchen Mac…";
+      db.from("print_helper").select("seen_at").maybeSingle().then(function (res) {
+        var seen = res.data && res.data.seen_at ? new Date(res.data.seen_at) : null;
+        var ago = seen ? Math.round((Date.now() - seen) / 1000) : null;
+        el.textContent = ago === null ? "The kitchen Mac hasn't checked in yet: its print helper isn't set up."
+          : ago < 30 ? "The kitchen Mac is ready to print."
+          : "The kitchen Mac last checked in " + (ago < 120 ? ago + " seconds" : Math.round(ago / 60) + " minutes") + " ago. Is it on and awake?";
+      });
+    }
     $("printer-btn").addEventListener("click", function () {
-      $("printer-address").value = PRINTER.address();
-      $("printer-err").hidden = true;
+      problem("");
+      if (inBrowser) helperStatus();
+      else $("printer-address").value = APP_BRIDGE.address();
       $("printer").showModal();
     });
     function savePrinter() {
-      var problem = PRINTER.setAddress($("printer-address").value);
-      $("printer-err").textContent = problem;
-      $("printer-err").hidden = !problem;
-      return !problem;
+      if (inBrowser) return true;
+      var p = APP_BRIDGE.setAddress($("printer-address").value);
+      problem(p);
+      return !p;
     }
     $("printer-save").addEventListener("click", function () { if (savePrinter()) toast("Printer saved."); });
     $("printer-test").addEventListener("click", function () {
       if (!savePrinter()) return;
+      toast("Sending a test ticket…");
       sendTicket({ lines: [
         { t: "PRINTER TEST", center: true, bold: true, big: true },
         { t: "mmmunch Kitchen", center: true },
-        { t: hhmm(new Date()) + "  " + PRINTER.address(), center: true },
+        { t: hhmm(new Date()) + (inBrowser ? "  via the kitchen Mac" : "  " + $("printer-address").value.trim()), center: true },
         { t: RULE },
         { t: "2 x Schnitz and Chips - Merle's Peri-mayo", bold: true },
         { t: "   >> No chips" },
@@ -819,7 +883,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
         { t: "If you can read this, tickets will print.", center: true }
       ] }, "the test ticket");
     });
-  }
+  })();
 
   function card(o) {
     var platform = o.channel && o.channel !== "website";
@@ -860,8 +924,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     }
     if (linked && o.status === "ready" && o.platform_error) btn("Tell Uber again", "ghost", "tell_ready", null, "Uber knows " + title(o) + " is ready.");
     if (o.status !== "received" && o.platform_state !== "ready") btn(o.status === "ready" ? "Back to preparing" : "Back to new", "linkish", "back", null, null, sub);
-    // Any order can be printed by hand in the app: "Print" before it has printed by itself, "Print again" after.
-    if (PRINTER) {
+    // Any order can be printed by hand: "Print" before it has printed by itself, "Print again" after.
+    {
       var printed = o.status !== "received" || o.platform_state === "accepted";
       sub.appendChild(h("button", { class: "linkish", type: "button", text: printed ? "Print again" : "Print", onclick: function () { printOrder(o); } }));
     }
