@@ -115,6 +115,7 @@ async function listAll(key: string, path: string) {
 }
 
 export const listLocations = (key: string) => listAll(key, "/v1/locations/");
+export const listModifierGroups = (key: string) => listAll(key, "/v1/modifier_groups/");
 
 // Locations only decide which prices to use when an account has several, so a refusal here shouldn't stop the sync:
 // it falls back to the catalogue's default prices.
