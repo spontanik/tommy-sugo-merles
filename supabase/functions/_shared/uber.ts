@@ -142,6 +142,16 @@ export async function listStores(db: SupabaseClient, brand: string, merchantToke
     page = String(json?.pagination_data?.next_page_token ?? "");
     if (!page) break;
   }
+  // With the owner's sign-in the new list leaves out a store our app isn't on yet, which is the one they came to add.
+  // Uber's older list has every store they manage.
+  if (merchantToken) {
+    try {
+      const older = await api(db, brand, "GET", "/v1/eats/stores", undefined, merchantToken);
+      found.push(...(Array.isArray(older?.stores) ? older.stores : []));
+    } catch (e) {
+      if (!(e instanceof UberError) || !found.length) throw e;
+    }
+  }
   const stores = found
     .map((s: Json) => ({ store_id: String(s?.id ?? s?.store_id ?? ""), name: String(s?.name ?? "").slice(0, 120) }))
     .filter((s) => /^[A-Za-z0-9-]{8,64}$/.test(s.store_id));
