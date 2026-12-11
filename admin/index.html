@@ -2651,6 +2651,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
         !s.linked_at && uberState.status.canMove ? uberButton("Move to " + other.name, " ghost", "move_store", { storeId: s.store_id }, name + " is now in " + other.name + "'s Settings.") : null]),
       h("div", { class: "inline" }, [
         h("button", { class: "btn ghost", type: "button", text: "Publish our menu", onclick: function () { openUberMenu(s); } }),
+        h("button", { class: "btn ghost", type: "button", text: "Sold out and prices", onclick: function () { openUberItems(s); } }),
         h("span", { class: "hint", text: !s.menu_published_at ? "Our menu hasn't been published here."
           : "Menu published " + when(s.menu_published_at) + (s.menu_changed ? ". It has changed since." : ". Nothing has changed since.") })
       ]),
@@ -2807,6 +2808,60 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     document.body.appendChild(uberMenuDlg);
     uberMenuDlg.showModal();
     load();
+  }
+
+  // One item at a time on the store's menu on Uber: sold out for the day, back on sale, or its price brought in line with
+  // ours. Nothing else on the menu is touched. After each change the list is what Uber says it has now.
+  var uberItemsDlg = null;
+  function openUberItems(s) {
+    if (uberItemsDlg) uberItemsDlg.remove();
+    var name = s.name || s.store_id;
+    var out = h("div", { "aria-live": "polite" }, [h("p", { text: "Reading the menu on Uber Eats…" })]);
+    var err = h("p", { class: "msg err", role: "alert", hidden: true });
+    function send(action, extra, done) {
+      err.hidden = true;
+      out.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+      uber(action, Object.assign({ storeId: s.store_id }, extra)).then(function (res) {
+        draw(res.items);
+        if (done) toast(done(res.items));
+      }).catch(function (e) {
+        out.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+        err.textContent = e.message;
+        err.hidden = false;
+      });
+    }
+    function draw(items) {
+      if (!items.length) return out.replaceChildren(h("p", { text: "This store has no menu on Uber Eats. Publish our menu first." }));
+      out.replaceChildren(h("ul", { class: "menu-diff" }, items.map(function (i) {
+        var off = i.ours !== null && i.ours !== i.cents;
+        return h("li", {}, [
+          h("p", { text: i.name + " · " + fromCents(i.cents) + (i.soldOut ? " · sold out" : "") + (off ? " · ours is " + fromCents(i.ours) : "") }),
+          h("div", { class: "inline" }, [
+            h("button", { class: "btn ghost", type: "button", text: i.soldOut ? "Back on sale" : "Sold out today", onclick: function () {
+              send("item_stock", { itemId: i.id, soldOut: !i.soldOut }, function (now) {
+                var after = now.filter(function (x) { return x.id === i.id; })[0];
+                return !after || after.soldOut === i.soldOut ? "Uber took the change, but " + i.name + " doesn't show it yet. Look again in a minute."
+                  : after.soldOut ? i.name + " is sold out on Uber Eats until tomorrow." : i.name + " is back on sale on Uber Eats.";
+              });
+            } }),
+            off ? h("button", { class: "btn ghost", type: "button", text: "Change to " + fromCents(i.ours), onclick: function () {
+              if (!confirm("Change the price of " + i.name + " on Uber Eats from " + fromCents(i.cents) + " to " + fromCents(i.ours) + "? Customers see it straight away.")) return;
+              send("item_price", { itemId: i.id }, function () { return i.name + " is now " + fromCents(i.ours) + " on Uber Eats."; });
+            } }) : null
+          ])
+        ]);
+      })));
+    }
+    uberItemsDlg = h("dialog", {}, [h("div", { class: "dlg" }, [
+      h("header", {}, [h("h2", { text: "Items on Uber Eats: " + name }), h("button", { class: "btn ghost", type: "button", text: "Close", onclick: function () { uberItemsDlg.close(); } })]),
+      h("div", { class: "body" }, [
+        h("p", { class: "hint", text: "Sold out lasts until 3 in the morning. A price can be changed to ours for items published from here, at the markup the menu was last published with (" + (Number(s.menu_markup) || 0) + "%)." }),
+        out, err
+      ])
+    ])]);
+    document.body.appendChild(uberItemsDlg);
+    uberItemsDlg.showModal();
+    send("items", {});
   }
 
   function uberCard() {

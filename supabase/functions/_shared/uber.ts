@@ -3,7 +3,7 @@
 // Each brand has its own Uber Eats account, so its own connection: brand says whose to use.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.95.0";
 import { getSecret, setSecret } from "./yoco.ts";
-import { changesTo, everyDay, hoursOf, itemsIn, menuKey, ourMenu, previewKey, theirItems, uberMenu } from "./uber-menu.ts";
+import { changesTo, everyDay, hoursOf, itemsIn, itemsOnUber, menuKey, ourMenu, previewKey, priceChange, stockChange, theirItems, uberMenu } from "./uber-menu.ts";
 import { DECLINE_REASONS, itemCodes, readOrder, stateOf } from "./uber-order.ts";
 import { readConnection, readPrepMinutes, readStatus, type StoreConnection, type StoreStatus } from "./uber-store.ts";
 import { type Hours as OurHours, uberHours, withHours } from "./store-hours.ts";
@@ -126,11 +126,26 @@ export function merchantSignInUrl(conn: Connection, state: string) {
 export const exchangeMerchantCode = (db: SupabaseClient, conn: Connection, code: string) =>
   tokenRequest(db, conn, { grant_type: "authorization_code", redirect_uri: UBER_REDIRECT, code });
 
+// Every store the token can see, a page at a time. Uber's older address for the same list is tried when this one refuses.
 export async function listStores(db: SupabaseClient, brand: string, merchantToken?: string): Promise<{ store_id: string; name: string }[]> {
-  const json = await api(db, brand, "GET", "/v1/eats/stores", undefined, merchantToken);
-  return (Array.isArray(json?.stores) ? json.stores : [])
-    .map((s: Json) => ({ store_id: String(s?.store_id ?? s?.id ?? ""), name: String(s?.name ?? "").slice(0, 120) }))
-    .filter((s: { store_id: string }) => /^[A-Za-z0-9-]{8,64}$/.test(s.store_id));
+  const found: Json[] = [];
+  let page = "";
+  for (let n = 0; n < 20; n++) {
+    let json: Json;
+    try {
+      json = await api(db, brand, "GET", "/v1/delivery/stores?page_size=50" + (page ? "&next_page_token=" + encodeURIComponent(page) : ""), undefined, merchantToken);
+    } catch (e) {
+      if (n || !(e instanceof UberError) || ![403, 404].includes(e.status)) throw e;
+      json = await api(db, brand, "GET", "/v1/eats/stores", undefined, merchantToken);
+    }
+    found.push(...(Array.isArray(json?.stores) ? json.stores : []));
+    page = String(json?.pagination_data?.next_page_token ?? "");
+    if (!page) break;
+  }
+  const stores = found
+    .map((s: Json) => ({ store_id: String(s?.id ?? s?.store_id ?? ""), name: String(s?.name ?? "").slice(0, 120) }))
+    .filter((s) => /^[A-Za-z0-9-]{8,64}$/.test(s.store_id));
+  return [...new Map(stores.map((s) => [s.store_id, s])).values()];
 }
 
 // Makes our app the one that receives and answers the store's orders. A store has only one such app.
@@ -243,7 +258,7 @@ export async function previewMenu(db: SupabaseClient, store: Store, markup: numb
 }
 
 // Sends a whole menu, which replaces the one on Uber. That one is kept first. Returns when Uber took it.
-async function putMenu(db: SupabaseClient, store: Store, menu: Json, previous: Json, items: number, by: string) {
+async function putMenu(db: SupabaseClient, store: Store, menu: Json, previous: Json, items: number, by: string | null) {
   const upload = await db.from("uber_menu_uploads")
     .insert({ store_id: store.store_id, started_by: by, items, previous, sent: menu }).select("id").single();
   if (upload.error) throw new Error("Couldn't keep a copy of the menu on Uber, so nothing was changed: " + upload.error.message);
@@ -337,6 +352,55 @@ export function tellCancelled(db: SupabaseClient, brand: string, id: string, off
 const KITCHEN = ["received", "preparing", "ready"];
 
 // Uber cancelled it, or the customer did. The kitchen screen says so.
+// Uber asked for the menu again (store.menu_refresh_request). Our menu as it is now goes to the store, with the markup it
+// was last published with. Only a store whose menu was published from here: another store's menu isn't ours to replace.
+// Returns what happened, for the log.
+export async function refreshMenu(db: SupabaseClient, storeId: string | null): Promise<string> {
+  const { data: store, error } = await db.from("uber_stores").select("store_id, name, brand, linked_at, menu_markup, menu_published_at")
+    .eq("store_id", storeId ?? "").maybeSingle();
+  if (error) throw new Error("Couldn't read the store: " + error.message);
+  if (!store) return "not a store of ours";
+  if (!store.menu_published_at) return "no menu published from here";
+  const now = await compare(db, store, Number(store.menu_markup));
+  const items = itemsIn(now.categories).length;
+  if (!items) return "nothing on our menu to send";
+  if (!now.hours) return "no opening hours to send";
+  const at = await putMenu(db, store, uberMenu(now.categories, now.current, now.hours, store.name || "Menu"), now.current, items, null);
+  const saved = await db.from("uber_stores").update({ menu_published_at: at, menu_key: await menuKey(now.categories) }).eq("store_id", store.store_id);
+  if (saved.error) throw new Error("The menu was sent, but that couldn't be saved here.");
+  return `menu sent: ${items} items`;
+}
+
+// ---------- One item at a time ----------
+const itemPath = (storeId: string, itemId: string) => `${menuPath(storeId)}/items/${encodeURIComponent(itemId)}`;
+
+// The store's items on Uber, with our price for each at the markup the menu was published with.
+export async function storeItems(db: SupabaseClient, store: Store, markup: number) {
+  const [read, current] = await Promise.all([readOurMenu(db), fetchMenu(db, store)]);
+  return itemsOnUber(read(store.brand, markup).categories, current);
+}
+
+async function oneItem(db: SupabaseClient, store: Store, markup: number, itemId: string) {
+  const item = (await storeItems(db, store, markup)).find((i) => i.id === itemId);
+  if (!item) throw new Error("That item isn't on this store's menu on Uber Eats any more. Look again.");
+  return item;
+}
+
+// Changes one item's price on Uber to ours, without sending the whole menu.
+export async function sendItemPrice(db: SupabaseClient, store: Store, markup: number, itemId: string) {
+  const item = await oneItem(db, store, markup, itemId);
+  if (item.ours === null) throw new Error("This item wasn't published from here, so there's no price of ours to send. Publish our menu instead.");
+  await api(db, store.brand, "POST", itemPath(store.store_id, itemId), priceChange(item.ours));
+  return await storeItems(db, store, markup);
+}
+
+// Marks one item sold out on Uber until tomorrow, or puts it back on sale.
+export async function sendItemStock(db: SupabaseClient, store: Store, markup: number, itemId: string, isSoldOut: boolean) {
+  await oneItem(db, store, markup, itemId);
+  await api(db, store.brand, "POST", itemPath(store.store_id, itemId), stockChange(isSoldOut));
+  return await storeItems(db, store, markup);
+}
+
 export async function cancelledByUber(db: SupabaseClient, platformOrderId: string) {
   const { data, error } = await db.from("orders")
     .update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancel_reason: "platform" })

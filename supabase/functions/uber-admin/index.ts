@@ -5,7 +5,7 @@ import { adminClient, BRANDS, getSecret, setSecret } from "../_shared/yoco.ts";
 import { CORS, reply } from "../_shared/orders.ts";
 import {
   checkApp, clearMenu, exchangeMerchantCode, linkStore, listStores, merchantSignInUrl, pauseStore, prepMinutes, previewMenu, publishMenu,
-  readOurMenu, removeStore, storeConnection, storeStatus, UBER_REDIRECT, uberConnection, UberError,
+  readOurMenu, removeStore, sendItemPrice, sendItemStock, storeConnection, storeItems, storeStatus, UBER_REDIRECT, uberConnection, UberError,
 } from "../_shared/uber.ts";
 import { menuKey } from "../_shared/uber-menu.ts";
 
@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
   const sameApp = (a: { client_id: string | null; environment: string }, b: { client_id: string | null; environment: string }) =>
     !!a.client_id && a.client_id === b.client_id && a.environment === b.environment;
   const ourStore = async () => {
-    const { data, error } = await db.from("uber_stores").select("store_id, name, brand, linked_at")
+    const { data, error } = await db.from("uber_stores").select("store_id, name, brand, linked_at, menu_markup")
       .eq("store_id", String(body.storeId ?? "")).eq("brand", brand).maybeSingle();
     if (error) throw new Error("Couldn't read the store: " + error.message);
     if (!data) throw new Error("That store isn't listed here any more. Look for stores again.");
@@ -227,6 +227,22 @@ Deno.serve(async (req) => {
 
       case "menu_clear":
         return reply({ ok: true, ...await clearMenu(db, await ourStore(), markup(), String(body.key ?? ""), auth.user.id) });
+
+      // One item at a time, without sending the whole menu. Prices are ours at the markup the menu was published with.
+      case "items": {
+        const store = await ourStore();
+        return reply({ ok: true, items: await storeItems(db, store, Number(store.menu_markup)) });
+      }
+
+      case "item_price": {
+        const store = await ourStore();
+        return reply({ ok: true, items: await sendItemPrice(db, store, Number(store.menu_markup), String(body.itemId ?? "")) });
+      }
+
+      case "item_stock": {
+        const store = await ourStore();
+        return reply({ ok: true, items: await sendItemStock(db, store, Number(store.menu_markup), String(body.itemId ?? ""), body.soldOut === true) });
+      }
 
       default:
         return reply({ ok: false, error: "Unknown action." }, 400);

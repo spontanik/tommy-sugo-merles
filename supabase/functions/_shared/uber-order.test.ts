@@ -115,3 +115,18 @@ test("Uber's states", () => {
   assert.deepEqual(["CREATED", "OFFERED", "ACCEPTED", "HANDED_OFF", "SUCCEEDED", "FAILED", undefined].map((state) => stateOf({ state })),
     ["offered", "offered", "accepted", "over", "over", "failed", "offered"]);
 });
+
+test("a request for the menu again is read, though it's shaped differently", () => {
+  // Uber's own example.
+  const body = {
+    event_type: "store.menu_refresh_request", partner_store_id: "123456",
+    resource_href: "https://api.uber.com/v1/eats/stores/66f60075-a9c8-4ef7-9f4a-c7867f448905",
+    store_id: "66f60075-a9c8-4ef7-9f4a-c7867f448905",
+    webhook_meta: { client_id: "_ZIpOrYYqMTBOFy3-ig_pdeRtBosx1DZ", webhook_msg_timestamp: 1622813397, webhook_msg_uuid: "b2340f4c-6dd7-4d65-a9bc-016631a2a13a" },
+  };
+  const event = readEvent(body);
+  assert.equal(event?.id, "b2340f4c-6dd7-4d65-a9bc-016631a2a13a");
+  assert.equal(event?.type, "store.menu_refresh_request");
+  assert.equal(event?.storeId, "66f60075-a9c8-4ef7-9f4a-c7867f448905");
+  assert.equal(readEvent({ ...body, webhook_meta: {} }), null);
+});
