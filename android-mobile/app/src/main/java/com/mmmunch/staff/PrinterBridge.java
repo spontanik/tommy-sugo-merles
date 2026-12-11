@@ -1,4 +1,4 @@
-package com.mmmunch.app;
+package com.mmmunch.staff;
 
 import android.content.Context;
 import android.content.SharedPreferences;

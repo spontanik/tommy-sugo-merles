@@ -8,11 +8,11 @@ def keystore = new Properties()
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
 
 android {
-    namespace 'com.mmmunch.app'
+    namespace 'com.mmmunch.staff'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'com.mmmunch.app'
+        applicationId 'com.mmmunch.staff'
         minSdk 26
         targetSdk 36
         // Google Play wants a higher versionCode for every upload.
