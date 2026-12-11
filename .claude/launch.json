@@ -63,6 +63,76 @@
         ".claude/worktrees/nav-word-icons"
       ],
       "port": 8132
+    },
+    {
+      "name": "kitchen-display",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8133",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        ".claude/worktrees/kitchen-display"
+      ],
+      "port": 8133
+    },
+    {
+      "name": "tommy-menu-like-merles",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8134",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/Users/tahle/Projects/Tommy Sugo<>Merle's/.claude/worktrees/tommy-menu-like-merles"
+      ],
+      "port": 8134
+    },
+    {
+      "name": "store-hours",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8136",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        ".claude/worktrees/mmmunch-domain"
+      ],
+      "port": 8136
+    },
+    {
+      "name": "mmmunch-domain",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8140",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        ".claude/worktrees/mmmunch-domain"
+      ],
+      "port": 8140
+    },
+    {
+      "name": "item-choices",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8141",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        ".claude/worktrees/item-choices"
+      ],
+      "port": 8141
     }
   ]
 }

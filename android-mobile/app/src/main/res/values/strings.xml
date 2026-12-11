@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">mmmunch</string>
+    <string name="app_name">mmmunch Kitchen</string>
     <string name="tab_kitchen">Kitchen</string>
     <string name="tab_admin">Admin</string>
     <string name="offline_title">No connection</string>
