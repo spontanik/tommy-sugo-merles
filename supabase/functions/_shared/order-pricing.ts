@@ -25,7 +25,8 @@ export type PricedLine = {
 };
 
 const MAX_LINES = 50;
-const MAX_QTY = 20;
+// The same limit, with the same words, as the pages (js/cart.js).
+const MAX_QTY = 25;
 const CHANGED = "has changed since you added it. Please remove it and add it again.";
 
 // deno-lint-ignore no-explicit-any
@@ -92,7 +93,7 @@ export function priceOrder(requested: RequestedLine[], menuRows: Row[], shopRows
   let totalCents = 0;
   const lines: PricedLine[] = requested.map((line, position) => {
     if (!Number.isInteger(line.qty) || line.qty < 1 || line.qty > MAX_QTY) {
-      throw new OrderError(`You can order up to ${MAX_QTY} of each item.`);
+      throw new OrderError(`You can order up to ${MAX_QTY} of each item online. For large orders, please contact the office directly.`);
     }
     if (line.kind !== "menu" && line.kind !== "shop") throw new OrderError("Something in your order wasn't recognised.");
     const brand = line.brand ?? fallbackBrand;

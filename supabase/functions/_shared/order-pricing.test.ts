@@ -66,7 +66,7 @@ test("keeps counted shop items within their stock, across lines, and ignores unc
   const shop = (qty: number[], stock: number | null) =>
     priceOrder(qty.map((q) => ({ kind: "shop", itemId: "j", qty: q })) as never, [], [{ ...jar, stock }]);
   assert.equal(shop([3], 3).totalCents, 24000);
-  assert.equal(shop([20], null).totalCents, 160000);
+  assert.equal(shop([25], null).totalCents, 200000);
   refused(() => shop([4], 3), /Only 3 Sauce jar left/);
   refused(() => shop([2, 2], 3), /Only 3 Sauce jar left/);
   refused(() => shop([1], 0), /isn't available/);
@@ -101,7 +101,7 @@ test("refuses an item claimed for the wrong brand, and uses the page's brand whe
 });
 
 test("refuses bad quantities, empty orders and unknown kinds", () => {
-  for (const qty of [0, -1, 1.5, 21]) refused(() => order({ qty }), /up to 20/);
+  for (const qty of [0, -1, 1.5, 26, 40]) refused(() => order({ qty }), /up to 25 of each item online\. For large orders, please contact the office directly\./);
   refused(() => priceOrder([], [], []), /Add something/);
   refused(() => priceOrder([{ kind: "gift", itemId: "p", qty: 1 } as never], [pizza], []), /wasn't recognised/);
 });

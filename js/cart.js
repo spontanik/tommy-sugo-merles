@@ -7,13 +7,15 @@
      - key: brand|kind|id for a plain item; brand|id|variant|modifiers for a choice made in the options dialog.
      - each (price) and stock are for showing only: the server prices the order again from the database.
    Cart.lines(), Cart.qty(brand, kind, id), Cart.setQty(item, qty), Cart.add(line), Cart.refresh(item),
-   Cart.remove(key), Cart.clear(), Cart.count(). Pages re-read it when they come back into view. */
+   Cart.remove(key), Cart.clear(), Cart.count(). Pages re-read it when they come back into view.
+   An order holds at most Cart.MAX_QTY of a line; Cart.tooMany() tells the customer so when they ask for more. */
 (function () {
   var NAME = "tsm_cart";
   var CHUNK = 3000;   // characters per cookie
   var MAX_CHUNKS = 6; // about 18 KB in all
   var DAYS = 3;
-  var MAX_QTY = 20;
+  var MAX_QTY = 25;
+  var TOO_MANY = "You can order up to " + MAX_QTY + " of each item online. For large orders, please contact the office directly.";
   var DOMAIN = "mmmunch.com";
   var host = location.hostname;
   var shared = host === DOMAIN || host.slice(-DOMAIN.length - 1) === "." + DOMAIN;
@@ -44,7 +46,9 @@
     for (var i = 0; i < n; i++) s += c[NAME + "_" + i] || "";
     try {
       var rows = JSON.parse(decodeURIComponent(s) || "[]");
-      return Array.isArray(rows) ? rows.map(unpack).filter(function (l) { return l.qty > 0 && l.brand && l.id; }) : [];
+      // An order kept from before the limit came down is brought within it.
+      return Array.isArray(rows) ? rows.map(unpack).filter(function (l) { return l.qty > 0 && l.brand && l.id; })
+        .map(function (l) { l.qty = Math.min(l.qty, MAX_QTY); return l; }) : [];
     } catch (e) {
       return [];
     }
@@ -112,5 +116,25 @@
   function clear() { return save([]); }
   function count() { return lines().reduce(function (n, l) { return n + l.qty; }, 0); }
 
-  window.Cart = { lines: lines, qty: qty, setQty: setQty, add: add, refresh: refresh, remove: remove, clear: clear, count: count, MAX_QTY: MAX_QTY };
+  // The notice for someone asking for more than MAX_QTY. It goes inside an open dialog (the options dialog, the
+  // "add more" sheet), as anything outside one would be hidden behind it.
+  var notice = null, noticeTimer;
+  function tooMany() {
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.setAttribute("role", "alert");
+      notice.style.cssText = "position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:1000;" +
+        "box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);padding:12px 16px;background:#000;color:#fff;border:2px solid #fff;" +
+        "font-size:15px;font-weight:700;line-height:1.35;text-align:center";
+    }
+    var open = document.querySelectorAll("dialog[open]");
+    (open.length ? open[open.length - 1] : document.body).appendChild(notice);
+    notice.textContent = TOO_MANY;
+    notice.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(function () { notice.hidden = true; }, 6000);
+  }
+
+  window.Cart = { lines: lines, qty: qty, setQty: setQty, add: add, refresh: refresh, remove: remove, clear: clear, count: count,
+    MAX_QTY: MAX_QTY, TOO_MANY: TOO_MANY, tooMany: tooMany };
 })();

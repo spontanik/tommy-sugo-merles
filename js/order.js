@@ -24,11 +24,11 @@
   var copy = window.ORDER_COPY;
   var $ = function (id) { return document.getElementById(id); };
   var PRICE_TBC = "TBC";
-  var MAX_QTY = 20;
   // What the customer picked; food in the cart overrides it. A page without a Delivery choice is collection only.
   var wanted = document.querySelector('[data-get="delivery"]') ? "delivery" : "collect";
   var mode = wanted;
   var C = window.Cart;
+  var MAX_QTY = C.MAX_QTY;
   var BRAND = document.body.getAttribute("data-brand"); // "tommy", "merles", or "both" on the combined Shop
   var NAMES = { tommy: "Tommy Sugo", merles: "Merle's" };
 
@@ -94,7 +94,7 @@
     };
   }
   function qtyOf(p) { var i = itemOf(p); return C.qty(i.brand, i.kind, i.id); }
-  // The most of one item an order can hold: 20, or fewer when the shop has fewer left.
+  // The most of one item an order can hold: MAX_QTY, or fewer when the shop has fewer left.
   function maxOf(p) {
     var stock = p.getAttribute("data-stock");
     return stock === null ? MAX_QTY : Math.min(MAX_QTY, Math.max(0, parseInt(stock, 10) || 0));
@@ -111,7 +111,8 @@
       if (out) out.textContent = String(q);
       if (p.hasAttribute("data-food")) p.classList.toggle("has-qty", q > 0);
       var more = p.querySelector('[data-step="1"]');
-      if (more) more.disabled = q >= maxOf(p);
+      // Out of stock stops the +. At the order limit it stays live, so pressing it can say who to contact for more.
+      if (more) more.disabled = maxOf(p) < MAX_QTY && q >= maxOf(p);
     });
     var all = C.lines();
     document.querySelectorAll("[data-options]").forEach(function (box) {
@@ -209,7 +210,9 @@
     if (!b) return;
     var p = b.closest("[data-product]");
     var before = qtyOf(p);
-    setQty(p, before + parseInt(b.getAttribute("data-step"), 10));
+    var step = parseInt(b.getAttribute("data-step"), 10);
+    if (step > 0 && before >= MAX_QTY) { C.tooMany(); return; }
+    setQty(p, before + step);
     var after = qtyOf(p);
     renderCart();
     // The Add button and the stepper swap places on menu items: keep keyboard focus on what's now showing.
@@ -387,7 +390,11 @@
     refresh();
     form.addEventListener("change", function () { err.hidden = true; refresh(); });
     minus.addEventListener("click", function () { qty = Math.max(1, qty - 1); refresh(); });
-    plus.addEventListener("click", function () { qty = Math.min(MAX_QTY, qty + 1); refresh(); });
+    plus.addEventListener("click", function () {
+      if (qty >= MAX_QTY) { C.tooMany(); return; }
+      qty += 1;
+      refresh();
+    });
     cancel.addEventListener("click", function () { optDlg.close(); });
 
     form.addEventListener("submit", function (e) {
@@ -406,8 +413,12 @@
       var shown = mods.filter(function (m) { return Number(m.price) || !m.selected; }).map(function (m) { return m.name; });
       var parts = (variants.length > 1 && picked.label ? [picked.label] : []).concat(shown);
       var brand = brandOf(box);
+      var key = [brand, itemId, picked.id].concat(mods.map(function (m) { return m.id; }).sort()).join("|");
+      // The same choice may be in the order already: together they stay within the limit.
+      var have = C.lines().filter(function (l) { return l.key === key; })[0];
+      if (have && have.qty + qty > MAX_QTY) { C.tooMany(); return; }
       C.add({
-        key: [brand, itemId, picked.id].concat(mods.map(function (m) { return m.id; }).sort()).join("|"),
+        key: key,
         brand: brand,
         kind: "menu",
         id: itemId,
