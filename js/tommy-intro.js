@@ -3,7 +3,8 @@
    of the hero into the seal's place on the frame. They snap together, the pizza spins up and flips over into the
    seal; the red bar, the line about the bases and the buttons fade up, and a second after the spin ends Tommy winks.
 
-   - Plays every time someone lands on the home view, reloads included (not when the page opens on another view).
+   - Plays the first time someone lands on the home view in a browser session (js/once-per-session.js); after that,
+     and when the page opens on another view, the hero is simply there.
    - People who ask their device for less motion, and anyone without scripts, see the hero exactly as it was.
    - A click on the hero or a key press skips to the end.
    - Everything is in its final place from the start, just hidden, so nothing on the page moves when it finishes.
@@ -17,6 +18,9 @@
   if (view && view.hidden) return;
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) return;
+  var once = window.OncePerSession;
+  if (once && once.seen("tommy")) return;
+  if (once) once.mark("tommy");
 
   function el(tag, attrs, parent) {
     var e = document.createElementNS(NS, tag);

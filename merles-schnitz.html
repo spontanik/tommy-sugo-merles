@@ -358,15 +358,18 @@ html[data-shop-open] .shop-soon { display: none; }
 </header>
 
 <!-- HOME -->
+<script src="js/once-per-session.js"></script>
 <script>
 /* Hide the home frame's contents before they're drawn, so the opening chat (js/merles-chat.js) starts on an empty frame.
-   Only when the page opens on the home view, not for people who ask for less motion, and not with ?chat=off. If the
-   script never runs, the frame shows normally after a moment. */
+   Only when the page opens on the home view, once per browser session (js/once-per-session.js), not for people who ask
+   for less motion, and not with ?chat=off. If the script never runs, the frame shows normally after a moment. */
 (function () {
-  var h = location.hash.slice(1), root = document.documentElement;
+  var h = location.hash.slice(1), root = document.documentElement, once = window.OncePerSession;
   if (h && h !== "home") return;
   if (/[?&]chat=off/.test(location.search)) return;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (once && once.seen("merles")) return;
+  if (once) once.mark("merles");
   root.classList.add("mchat");
   setTimeout(function () { if (!window.MerlesChat) root.classList.remove("mchat"); }, 4000);
 })();
@@ -379,9 +382,9 @@ html[data-shop-open] .shop-soon { display: none; }
         <h1 class="frame-wordmark"><img src="images/merles-wordmark.svg" alt="Merle's" width="551" height="142"></h1>
         <div class="bar" aria-hidden="true"></div>
         <div class="btns" style="justify-content: center;">
-          <a class="btn" href="https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" target="_blank" rel="noopener">Order on Uber Eats</a>
+          <a class="btn" href="#menu">Order online</a>
+          <a class="btn btn-ghost" href="https://www.ubereats.com/za/store/merles-schnitz-woodstock/YIenVpAASfqUpCJ4zJt0Iw" target="_blank" rel="noopener">Order on Uber Eats</a>
           <span class="btn btn-soon" aria-disabled="true">Mr D · Coming soon</span>
-          <a class="btn btn-ghost" href="#menu">See the full menu</a>
         </div>
         <!-- The opening chat: played by js/merles-chat.js, then hidden. -->
         <div class="chat" aria-hidden="true">

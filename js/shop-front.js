@@ -1,5 +1,5 @@
 /* The Shop page hero: the shopfront builds itself in the empty right side (on a phone, under the words) every time the
-   page opens. A floor line draws across, the walls go up, the windows and door pop in, the sign drops on with a bounce,
+   page first opens in a browser session (js/once-per-session.js; after that it's built and open, glowing). A floor line draws across, the walls go up, the windows and door pop in, the sign drops on with a bounce,
    the awning rolls down, and the door swings open onto the lit shop inside. Then the light inside glows gently while the
    hero is on screen. People who ask for less motion see it built and open, still. The drawing is in shop.html
    (#sf-svg, in its own units: it stands on y 0, centred on x 0); this moves it. The same shopfront closes the landing
@@ -70,10 +70,12 @@
   // Less motion: built and open, still.
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) { render(T.end); return; }
 
-  render(0);
-  var start = null, visible = true, raf = null, begun = false;
+  var once = window.OncePerSession, already = !!(once && once.seen("shop"));
+  render(already ? T.end : 0);
+  var start = null, visible = true, raf = null, begun = false, marked = false;
   function frame(now) {
-    if (start == null) start = now;
+    if (start == null) start = already ? now - T.end : now;
+    if (!marked && once && !already && svg.getClientRects().length) { marked = true; once.mark("shop"); }
     var t = now - start;
     // Once it's open, the light inside glows gently, like an oven's.
     render(t, t < T.end ? 1 : .86 + .14 * Math.sin((t - T.end) / 420) * Math.sin((t - T.end) / 1130));
