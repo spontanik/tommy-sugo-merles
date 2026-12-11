@@ -109,6 +109,9 @@ textarea.input { min-height: 72px; resize: vertical; }
 .plat.uber_eats b { color: #06c167; font-weight: 800; }
 .plat.mr_d { background: #1a4fe0; color: #fff; }
 .ref { font-size: 28px; font-weight: 800; line-height: 1; overflow-wrap: anywhere; min-width: 0; }
+/* The name sits beside the order number, and moves below it whole when there isn't room. */
+.ref > div { display: flex; flex-wrap: wrap; column-gap: 12px; }
+.ref .ref-name { overflow-wrap: break-word; min-width: 0; }
 .ref small { display: block; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 4px; }
 .age { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .age.warn { color: var(--new); }
@@ -120,7 +123,8 @@ textarea.input { min-height: 72px; resize: vertical; }
 .tag.brand-tommy { background: #ec1c24; border-color: #ec1c24; color: #000; }
 .tag.brand-merles { background: var(--ink); border-color: var(--ink); color: #000; }
 .tag.test { border-color: var(--new); color: var(--new); }
-.who { font-size: 16px; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+/* The number to ring, big enough to read from across the pass. The name is beside the order number. */
+.who { font-size: 26px; font-weight: 800; line-height: 1.2; color: var(--ink); margin: 0; overflow-wrap: anywhere; }
 .lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 20px; line-height: 1.25; }
 .lines li { display: flex; gap: 10px; }
 .lines .q { font-weight: 800; min-width: 2.2em; }
@@ -131,7 +135,7 @@ textarea.input { min-height: 72px; resize: vertical; }
 .actions .input { flex: 1 1 120px; width: auto; font-size: 20px; letter-spacing: .2em; }
 .actions-sub { display: flex; gap: 4px 12px; flex-wrap: wrap; }
 .btn.stuck { border-color: var(--late); color: var(--late); }
-.who a { color: var(--ink); font-weight: 700; white-space: nowrap; }
+.who a { color: var(--ink); font-weight: 800; white-space: nowrap; }
 /* A small card: who it's for, how many items and the next button. Tapping its top opens the rest. */
 .card-head { cursor: pointer; }
 .card-side { display: flex; align-items: center; gap: 4px; flex: none; }
@@ -145,6 +149,7 @@ textarea.input { min-height: 72px; resize: vertical; }
 .card.small .ref { font-size: 22px; }
 .card.small .ref small, .card.small .ref .plat { display: inline-flex; margin: 0 8px 0 0; vertical-align: middle; }
 .card.small .ref > div { display: inline; vertical-align: middle; }
+.card.small .ref .ref-name { margin-left: 10px; }
 .card.small .tags, .card.small .who, .card.small .lines, .card.small .note, .card.small .actions-sub { display: none; }
 .card.small .btn.big { min-height: 48px; }
 
@@ -377,6 +382,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   // Admin is the page beside this one: / on admin.mmmunch.com, index.html in a local copy.
   var ADMIN_URL = /\/admin\//.test(location.pathname) ? "index.html" : "/";
 
+  var IN_APP = /MmmunchKitchen\//.test(navigator.userAgent);
+
   var state = { gone: {}, changed: {}, user: null, isAdmin: false, orders: [], seen: null, sig: "", codes: {}, timer: null, lastOk: null, started: false,
     sound: true, wake: null, lastChime: 0, compact: false, flipped: {} };
   try { state.sound = localStorage.getItem("kitchen-sound") !== "off"; } catch (e) {}
@@ -406,12 +413,21 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     toastTimer = setTimeout(function () { t.hidden = true; if (t.hidePopover) t.hidePopover(); }, bad ? 6000 : 3000);
   }
 
+  // A first name and the surname's first letter: "Kim Sedgwick" shows as "Kim S."
+  function shortName(name) {
+    var parts = String(name).trim().split(/\s+/);
+    if (parts.length < 2) return parts[0];
+    return parts[0] + " " + parts[parts.length - 1].charAt(0).toUpperCase() + ".";
+  }
+
   function money(v) { var n = Number(v); return "R" + (n % 1 ? n.toFixed(2) : n); }
   function hhmm(d) { return d.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" }); }
 
   function show(view) {
     ["login", "no-access", "app"].forEach(function (id) { $(id).hidden = id !== view; });
     $("start").hidden = view !== "app" || state.started;
+    // The Android app (android/) may play sound and keeps the screen awake without a tap, so it starts by itself.
+    if (view === "app" && IN_APP) start();
   }
 
   // ---------- Sign-in ----------
@@ -521,7 +537,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     if (document.visibilityState === "visible" && state.started) { keepAwake(); wake(); poll(); }
   });
 
-  $("start-btn").addEventListener("click", function () {
+  function start() {
+    if (state.started) return;
     state.started = true;
     $("start").hidden = true;
     // An iPad on silent mutes this kind of sound unless the page says it's playing something, like a music app does.
@@ -532,7 +549,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     drawSound();
     keepAwake();
     beep(1);
-  });
+  }
+  $("start-btn").addEventListener("click", start);
 
   function drawSound() {
     var stuck = state.sound && state.started && (!audio || blocked());
@@ -781,12 +799,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
           return h("img", { src: LOGOS[b], alt: BRANDS[b], width: "56", height: "56" });
         }).concat([
           h("div", { class: "ref" }, [platformBadge(o) || h("small", { text: platform ? CHANNELS[o.channel] : "Website · collect" }),
-            h("div", { text: platform ? o.platform_ref : "#" + o.number })])
+            h("div", {}, [h("span", { text: platform ? o.platform_ref : "#" + o.number }),
+              o.customer_name ? h("span", { class: "ref-name", text: shortName(o.customer_name) }) : null])])
         ])),
         h("div", { class: "card-side" }, [age, more])
       ]),
       h("p", { class: "sum" }, [
-        o.customer_name ? h("span", { text: o.customer_name }) : null,
         h("span", { text: count + (count === 1 ? " item" : " items") }),
         o.due_at ? h("span", { class: "tag test", text: "For " + dueText(o) }) : null,
         asks ? h("span", { class: "tag solid", text: "Note" }) : null,
@@ -797,10 +815,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
         .concat(o.platform_changed_at ? [h("span", { class: "tag test", text: "Changed " + hhmm(new Date(o.platform_changed_at)) })] : [])
         .concat(o.payment_mode === "test" ? [h("span", { class: "tag test", text: "Test" })] : [])),
       acceptBy,
-      o.customer_name || o.customer_phone ? h("p", { class: "who" }, [
-        o.customer_name || null,
-        o.customer_name && o.customer_phone ? " · " : null,
-        o.customer_phone ? h("a", { href: "tel:" + o.customer_phone.replace(/[^\d+]/g, ""), text: o.customer_phone }) : null
+      o.customer_phone ? h("p", { class: "who" }, [
+        h("a", { href: "tel:" + o.customer_phone.replace(/[^\d+]/g, ""), text: o.customer_phone })
       ]) : null,
       h("ul", { class: "lines" }, lines.map(function (l) {
         return h("li", {}, [h("span", { class: "q", text: l.qty + "×" }),
