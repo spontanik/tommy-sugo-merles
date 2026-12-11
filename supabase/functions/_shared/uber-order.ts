@@ -35,12 +35,13 @@ export type UberEvent = { id: string; type: string; storeId: string | null; orde
 
 // The order's id is meta.resource_id. Uber's own example has a different id at the end of resource_href, so that one is
 // kept as a second try. The address itself is never used: our token only goes to Uber's addresses we know.
+// A request to send the menu again is shaped differently: its id is webhook_meta.webhook_msg_uuid and its store is store_id.
 export function readEvent(body: Json): UberEvent | null {
-  const id = String(body?.event_id ?? ""), type = String(body?.event_type ?? "");
+  const id = String(body?.event_id ?? body?.webhook_meta?.webhook_msg_uuid ?? ""), type = String(body?.event_type ?? "");
   if (!ID.test(id) || !type) return null;
   const inHref = String(body?.resource_href ?? "").split(/[?#]/)[0].split("/").pop() ?? "";
   const orderIds = [...new Set([String(body?.meta?.resource_id ?? ""), inHref])].filter((v) => ID.test(v));
-  const storeId = String(body?.meta?.user_id ?? "");
+  const storeId = String(body?.meta?.user_id ?? body?.meta?.store_id ?? body?.store_id ?? "");
   return { id, type: type.slice(0, 80), storeId: ID.test(storeId) ? storeId : null, orderIds };
 }
 

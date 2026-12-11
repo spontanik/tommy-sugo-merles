@@ -272,6 +272,27 @@ export function uberMenu(categories: OurCategory[], current: Json, hours: Hours,
   };
 }
 
+// ---------- One item at a time ----------
+// Uber's shapes: developer.uber.com/docs/eats/references/api/v2/post-eats-stores-storeid-menus-items-itemid
+// The items on the store's menu on Uber, each with our price for it. ours is null for an item that wasn't published from
+// here: we can't say what it should cost.
+export type ItemOnUber = { id: string; name: string; cents: number; ours: number | null; soldOut: boolean };
+export function itemsOnUber(categories: OurCategory[], current: Json, now = Date.now()): ItemOnUber[] {
+  const ours = new Map(itemsIn(categories).map((o) => [o.id, o.cents]));
+  return theirItems(current).map((t) => ({ id: t.id, name: t.name || "Unnamed item", cents: t.cents, ours: ours.get(t.id) ?? null, soldOut: soldOut(t.raw, now) }));
+}
+
+// Sold out lasts until three the next morning in South Africa (UTC+2, no summer time), so it's back for the next day.
+export function soldOutUntil(now = Date.now()): number {
+  const day = 86400000, three = 3600000; // 03:00 in South Africa is 01:00 UTC
+  return (Math.floor((now - three) / day) * day + day + three) / 1000;
+}
+export const priceChange = (cents: number) => ({ price_info: { price: cents, overrides: [] } });
+// A time in the past puts the item back on sale.
+export const stockChange = (isSoldOut: boolean, now = Date.now()) => ({
+  suspension_info: { suspension: isSoldOut ? { suspend_until: soldOutUntil(now), reason: "Sold out" } : { suspend_until: 0, reason: "" }, overrides: [] },
+});
+
 // ---------- What would change ----------
 export type Changes = {
   added: { name: string; cents: number }[];

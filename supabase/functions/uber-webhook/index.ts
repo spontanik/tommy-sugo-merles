@@ -5,7 +5,10 @@
 // Uber sends a notification again when the answer is a 5xx, up to seven times in all.
 import { adminClient, BRANDS, getSecret } from "../_shared/yoco.ts";
 import { readEvent, signatureMatches, type UberEvent } from "../_shared/uber-order.ts";
-import { cancelledByUber, fetchOrder, saveUberOrder, UberError } from "../_shared/uber.ts";
+import { cancelledByUber, fetchOrder, refreshMenu, saveUberOrder, UberError } from "../_shared/uber.ts";
+
+// Supabase keeps the function going for work handed to this after the answer has been sent.
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined;
 
 const MAX_BODY = 100_000;
 const ok = () => new Response(null, { status: 200 });
@@ -53,6 +56,28 @@ Deno.serve(async (req) => {
     if (error) throw new Error("Couldn't read the event: " + error.message);
     if (noted.handled_at) {
       log("already handled");
+      return ok();
+    }
+    if (event.type === "store.menu_refresh_request") {
+      // Uber wants our menu again. Sending a whole menu takes longer than Uber waits for an answer, so it's answered
+      // first. It counts as handled from now, so a second copy of the request doesn't send the menu twice.
+      const started = new Date().toISOString();
+      await Promise.all([
+        db.from("uber_events").update({ outcome: "sending the menu", handled_at: started }).eq("event_id", event.id),
+        db.from("uber_connection").update({ last_event_at: started }).eq("brand", brand),
+      ]);
+      const work = refreshMenu(db, event.storeId)
+        .then(async (outcome) => {
+          await db.from("uber_events").update({ outcome }).eq("event_id", event.id);
+          log(outcome);
+        })
+        .catch(async (e) => {
+          // Not handled after all, so it shows in Settings.
+          const reason = (e as Error).message;
+          await db.from("uber_events").update({ outcome: "failed: " + reason.slice(0, 300), handled_at: null }).eq("event_id", event.id);
+          log("failed", { reason });
+        });
+      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work); else await work;
       return ok();
     }
     const outcome = await handle(db, brand, event);

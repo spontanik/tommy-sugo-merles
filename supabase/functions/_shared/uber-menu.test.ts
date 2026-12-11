@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changesTo, everyDay, hoursOf, itemsIn, menuKey, ourMenu, previewKey, theirItems, uberCents, uberMenu } from "./uber-menu.ts";
+import { changesTo, everyDay, hoursOf, itemsIn, itemsOnUber, menuKey, ourMenu, previewKey, priceChange, soldOutUntil, stockChange, theirItems, uberCents, uberMenu } from "./uber-menu.ts";
 
 const NOW = Date.parse("2026-12-07T12:00:00Z");
 const say = (value: string) => ({ translations: { en_us: value } });
@@ -227,4 +227,36 @@ test("the order Uber lists its menu in doesn't matter", async () => {
   const one = changesTo(ours(), menu([["b", "a"], ["c", "d"]]), NOW), two = changesTo(ours(), menu([["c", "d"], ["b", "a"]]), NOW);
   assert.equal(one.removed.length, 4);
   assert.equal(await previewKey(ours(), one, HOURS), await previewKey(ours(), two, HOURS));
+});
+
+test("one item at a time: our price beside Uber's, and what's sold out", () => {
+  const onUber = uberMenu(ours(), null, HOURS, "Menu", NOW);
+  // deno-lint-ignore no-explicit-any
+  const marg = onUber.items.find((i: any) => i.external_data === "PZ2001");
+  marg.price_info.price = 11000;
+  marg.suspension_info = { suspension: { suspend_until: NOW / 1000 + 3600 } };
+  onUber.items.push({ id: "typed-in", title: say("Garlic bread"), price_info: { price: 4500 } });
+  onUber.categories[0].entities.push({ type: "ITEM", id: "typed-in" });
+
+  const items = itemsOnUber(ours(), onUber, NOW);
+  assert.deepEqual(items.find((i) => i.id === marg.id), { id: marg.id, name: "Margherita", cents: 11000, ours: 12500, soldOut: true });
+  // Typed in on Uber, so there's no price of ours for it.
+  assert.deepEqual(items.find((i) => i.id === "typed-in"), { id: "typed-in", name: "Garlic bread", cents: 4500, ours: null, soldOut: false });
+  // An hour later the suspension has lapsed.
+  assert.equal(itemsOnUber(ours(), onUber, NOW + 2 * 3600000).find((i) => i.id === marg.id)?.soldOut, false);
+});
+
+test("sold out lasts until three the next morning in South Africa", () => {
+  const at = (iso: string) => new Date(soldOutUntil(Date.parse(iso)) * 1000).toISOString();
+  assert.equal(at("2026-12-11T12:00:00+02:00"), "2026-12-12T01:00:00.000Z");
+  assert.equal(at("2026-12-11T23:30:00+02:00"), "2026-12-12T01:00:00.000Z");
+  // After midnight it's still tonight's service: back at three this morning.
+  assert.equal(at("2026-12-12T01:00:00+02:00"), "2026-12-12T01:00:00.000Z");
+  assert.equal(at("2026-12-12T03:00:00+02:00"), "2026-12-13T01:00:00.000Z");
+});
+
+test("what's sent for one item: only its price, or only whether it's on sale", () => {
+  assert.deepEqual(priceChange(12500), { price_info: { price: 12500, overrides: [] } });
+  assert.deepEqual(stockChange(true, NOW), { suspension_info: { suspension: { suspend_until: soldOutUntil(NOW), reason: "Sold out" }, overrides: [] } });
+  assert.equal(stockChange(false, NOW).suspension_info.suspension.suspend_until, 0);
 });
