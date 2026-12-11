@@ -90,6 +90,18 @@ textarea.input { min-height: 72px; resize: vertical; }
 .col.new h2 { border-color: var(--new); }
 .col.ready h2 { border-color: var(--ready); }
 .col h2 .n { font-size: 18px; color: var(--muted); }
+/* On a phone each column folds: its heading is a button. Side by side (900px and up) they're always open. */
+.col-toggle { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; cursor: pointer; }
+.col-toggle:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+.col-toggle .end { display: flex; align-items: baseline; gap: 12px; }
+.col-toggle .chev { font-size: 16px; }
+.col.folded .cards, .col.folded .empty { display: none; }
+@media (min-width: 900px) {
+  .col-toggle { cursor: default; pointer-events: none; }
+  .col-toggle .chev { display: none; }
+  .col.folded .cards, .col.folded .empty { display: flex; }
+  .col.folded .empty { display: block; }
+}
 .cards { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .empty { color: var(--muted); margin: 12px 0 0; }
 
@@ -1237,6 +1249,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 
   $("stores-btn").addEventListener("click", function () { $("stores").showModal(); loadStores(); });
 
+  // Which columns are folded on this phone, and how many orders each had then: a new order opens its column again.
+  var folded = {};
+  try { folded = JSON.parse(localStorage.getItem("kitchen-folded") || "{}") || {}; } catch (e) {}
+  function saveFolded() { try { localStorage.setItem("kitchen-folded", JSON.stringify(folded)); } catch (e) {} }
+
   function draw() {
     var board = $("board");
     // Each column keeps its place when the board is redrawn.
@@ -1248,9 +1265,20 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     board.textContent = "";
     COLUMNS.forEach(function (c) {
       var list = state.orders.filter(function (o) { return o.status === c[0]; });
-      board.appendChild(h("section", { class: "col " + c[2], "aria-label": c[1] }, [
-        h("h2", {}, [c[1], h("span", { class: "n", text: String(list.length) })]),
-        list.length ? h("ul", { class: "cards" }, list.map(card)) : h("p", { class: "empty", text: c[0] === "received" ? "No new orders." : "Nothing here." })
+      if (c[0] in folded && list.length > folded[c[0]]) { delete folded[c[0]]; saveFolded(); }
+      else if (c[0] in folded && folded[c[0]] !== list.length) { folded[c[0]] = list.length; saveFolded(); }
+      var shut = c[0] in folded;
+      var bodyId = "col-" + c[0];
+      board.appendChild(h("section", { class: "col " + c[2] + (shut ? " folded" : ""), "aria-label": c[1] }, [
+        h("h2", {}, [h("button", { class: "col-toggle", type: "button", "aria-expanded": shut ? "false" : "true", "aria-controls": bodyId,
+          onclick: function () {
+            if (c[0] in folded) delete folded[c[0]];
+            else folded[c[0]] = state.orders.filter(function (o) { return o.status === c[0]; }).length;
+            saveFolded();
+            draw();
+          } }, [h("span", { text: c[1] }), h("span", { class: "end" }, [h("span", { class: "n", text: String(list.length) }),
+            h("span", { class: "chev", "aria-hidden": "true", text: shut ? "▼" : "▲" })])])]),
+        list.length ? h("ul", { class: "cards", id: bodyId }, list.map(card)) : h("p", { class: "empty", id: bodyId, text: c[0] === "received" ? "No new orders." : "Nothing here." })
       ]));
       var ul = board.lastChild.querySelector(".cards");
       if (ul && at[c[1]]) ul.scrollTop = at[c[1]];
