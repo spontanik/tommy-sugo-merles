@@ -4,6 +4,7 @@ docs/
 supabase/
 README.md
 scripts/
+android/
 .mcp.json
 .gitignore
 images/events/SOURCES.txt

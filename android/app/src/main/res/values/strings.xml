@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">mmmunch Kitchen</string>
+    <string name="offline_title">No connection</string>
+    <string name="offline_text">The kitchen screen can\'t reach the internet. New orders won\'t show until it\'s back. It will try again by itself.</string>
+    <string name="offline_retry">Try again</string>
+</resources>

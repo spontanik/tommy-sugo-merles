@@ -202,6 +202,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 /* Stores: online ordering on and off, for each brand's website and Uber Eats store */
 .stores-all .store-row { align-items: flex-start; }
 .stores-all .hint { margin-top: 4px; }
+#printer form { display: flex; flex-direction: column; gap: 14px; padding: 20px; width: min(520px, calc(100vw - 32px)); }
+.printer-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .stores-list > section { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-top: 2px solid var(--line); }
 .stores-list h4 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 10px; }
 .stores-list h4 img { width: 44px; height: 44px; object-fit: contain; flex: none; }
@@ -255,6 +257,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
         <button class="btn go" type="button" data-add="uber_eats" hidden>+ Uber Eats</button>
         <button class="btn go" type="button" data-add="mr_d" hidden>+ Mr D</button>
         <button class="btn ghost" type="button" id="stores-btn">Stores</button>
+        <button class="btn ghost" type="button" id="printer-btn" hidden>Printer</button>
         <button class="btn ghost" type="button" id="compact" aria-pressed="false">Small cards</button>
         <button class="btn ghost" type="button" id="sound" aria-pressed="true">Sound on</button>
         <a class="btn ghost" id="to-admin" hidden>Admin</a>
@@ -317,6 +320,20 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     <p class="hint" id="decline-hint"></p>
     <div class="row" id="decline-reasons"></div>
     <button class="btn ghost" type="submit">Keep the order</button>
+  </form>
+</dialog>
+
+<dialog id="printer" aria-labelledby="printer-title">
+  <form method="dialog" id="printer-form">
+    <h3 id="printer-title">Printer</h3>
+    <p class="hint">A ticket prints when an Uber Eats order is accepted, and when any other order is started. The receipt printer must be on the same Wi-Fi as this tablet.</p>
+    <div class="fld"><label for="printer-address">Printer's address</label><input class="input" id="printer-address" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.8.27"></div>
+    <p class="hint" id="printer-err" role="alert" hidden></p>
+    <div class="printer-btns">
+      <button class="btn go" type="button" id="printer-save">Save</button>
+      <button class="btn ghost" type="button" id="printer-test">Print a test ticket</button>
+      <button class="btn ghost" type="submit">Close</button>
+    </div>
   </form>
 </dialog>
 
@@ -706,9 +723,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       delete state.codes[o.id];
       state.sig = "";
       await poll();
+      return true;
     } catch (e) {
       toast(e.message, true);
       button.disabled = false;
+      return false;
     }
   }
 
@@ -731,6 +750,77 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     return web;
   }
 
+  // ---------- Tickets on the receipt printer (in the Android app only: a web page can't reach a printer) ----------
+  var PRINTER = IN_APP && window.KitchenPrinter ? window.KitchenPrinter : null;
+  var RULE = "--------------------------------";
+  var printing = {};
+  function ticket(o) {
+    var brands = o.brands || [];
+    var mixed = brands.length > 1;
+    var platform = o.channel && o.channel !== "website";
+    var lines = (o.order_lines || []).slice().sort(function (a, b) { return a.position - b.position; });
+    var count = lines.reduce(function (n, l) { return n + (Number(l.qty) || 0); }, 0);
+    var t = [];
+    function add(text, opts) { t.push(Object.assign({ t: text }, opts || {})); }
+    add(brands.map(function (b) { return (BRANDS[b] || b).toUpperCase(); }).join(" + "), { center: true, bold: true });
+    add(title(o), { center: true, bold: true, big: true });
+    if (o.customer_name) add(shortName(o.customer_name), { center: true, bold: true, big: true });
+    add((platform ? CHANNELS[o.channel] : "Website - collect") + "   " + hhmm(new Date()), { center: true });
+    if (o.due_at) add("FOR " + dueText(o), { center: true, bold: true, big: true });
+    if (o.payment_mode === "test") add("TEST ORDER", { center: true, bold: true });
+    add(RULE);
+    lines.forEach(function (l) {
+      add(l.qty + " x " + (mixed && l.brand ? "[" + (BRANDS[l.brand] || l.brand) + "] " : "") + l.name, { bold: true });
+      if (l.note) add("   >> " + l.note);
+    });
+    add(RULE);
+    if (o.kitchen_note) { add("NOTE: " + o.kitchen_note, { bold: true }); add(RULE); }
+    add(count + (count === 1 ? " item" : " items"), { center: true });
+    return { lines: t };
+  }
+  function sendTicket(job, label) {
+    var id = String(Date.now()) + Math.random().toString(36).slice(2);
+    printing[id] = label;
+    try { PRINTER.print(JSON.stringify(job), id); }
+    catch (e) { delete printing[id]; toast("Couldn't print " + label + ".", true); }
+  }
+  function printOrder(o) { if (PRINTER) sendTicket(ticket(o), title(o)); }
+  // The app answers here once the printer has taken the ticket, or couldn't be reached.
+  window.KitchenPrinted = function (id, ok, error) {
+    var label = printing[id];
+    delete printing[id];
+    if (!ok) toast("Couldn't print " + (label || "the ticket") + ". " + error, true);
+    else if (label === "the test ticket") toast("Test ticket sent to the printer.");
+  };
+  if (PRINTER) {
+    $("printer-btn").hidden = false;
+    $("printer-btn").addEventListener("click", function () {
+      $("printer-address").value = PRINTER.address();
+      $("printer-err").hidden = true;
+      $("printer").showModal();
+    });
+    function savePrinter() {
+      var problem = PRINTER.setAddress($("printer-address").value);
+      $("printer-err").textContent = problem;
+      $("printer-err").hidden = !problem;
+      return !problem;
+    }
+    $("printer-save").addEventListener("click", function () { if (savePrinter()) toast("Printer saved."); });
+    $("printer-test").addEventListener("click", function () {
+      if (!savePrinter()) return;
+      sendTicket({ lines: [
+        { t: "PRINTER TEST", center: true, bold: true, big: true },
+        { t: "mmmunch Kitchen", center: true },
+        { t: hhmm(new Date()) + "  " + PRINTER.address(), center: true },
+        { t: RULE },
+        { t: "2 x Schnitz and Chips - Merle's Peri-mayo", bold: true },
+        { t: "   >> No chips" },
+        { t: RULE },
+        { t: "If you can read this, tickets will print.", center: true }
+      ] }, "the test ticket");
+    });
+  }
+
   function card(o) {
     var platform = o.channel && o.channel !== "website";
     var brands = o.brands || [];
@@ -741,16 +831,19 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 
     var actions = h("div", { class: "actions" });
     var sub = h("div", { class: "actions-sub" });
-    function btn(label, cls, action, extra, done, into) {
-      var b = h("button", { class: "btn " + cls, type: "button", text: label, onclick: function () { act(b, action, o, extra, done); } });
+    function btn(label, cls, action, extra, done, into, after) {
+      var b = h("button", { class: "btn " + cls, type: "button", text: label, onclick: function () {
+        act(b, action, o, extra, done).then(function (ok) { if (ok && after) after(o); });
+      } });
       (into || actions).appendChild(b);
       return b;
     }
     // An order that came from Uber itself has to be accepted before anything else.
     var linked = !!o.platform_order_id;
     var offered = o.platform_state === "offered";
-    if (offered) btn("Accept", "go big", "accept", null, title(o) + " accepted.");
-    if (o.status === "received" && !offered) btn("Start", "go big", "set_status", { status: "preparing" });
+    // The ticket prints once, as the order leaves New: on Accept for an Uber order (which then still needs Start), on Start for the rest.
+    if (offered) btn("Accept", "go big", "accept", null, title(o) + " accepted.", null, printOrder);
+    if (o.status === "received" && !offered) btn("Start", "go big", "set_status", { status: "preparing" }, null, null, linked ? null : printOrder);
     if (o.status === "preparing" && !offered) btn("Ready", "done big", "set_status", { status: "ready" });
     if (o.status === "ready" && platform) btn("Picked up", "ghost big", "collect", null, title(o) + " collected.");
     if (o.status === "ready" && !platform) {
@@ -767,6 +860,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     }
     if (linked && o.status === "ready" && o.platform_error) btn("Tell Uber again", "ghost", "tell_ready", null, "Uber knows " + title(o) + " is ready.");
     if (o.status !== "received" && o.platform_state !== "ready") btn(o.status === "ready" ? "Back to preparing" : "Back to new", "linkish", "back", null, null, sub);
+    // Any order can be printed by hand in the app: "Print" before it has printed by itself, "Print again" after.
+    if (PRINTER) {
+      var printed = o.status !== "received" || o.platform_state === "accepted";
+      sub.appendChild(h("button", { class: "linkish", type: "button", text: printed ? "Print again" : "Print", onclick: function () { printOrder(o); } }));
+    }
     if (linked) {
       sub.appendChild(h("button", { class: "linkish", type: "button", text: offered ? "Can't make it" : "Cancel", onclick: function () { decline(o); } }));
     } else if (platform) {
