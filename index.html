@@ -168,14 +168,21 @@ a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 @media (max-width: 820px) { html.mmm .top { padding-left: calc(var(--mark-w, 0px) + 28px); } }
 </style>
 <script>
-/* Hide the squares' contents before they're drawn, so the page opens on the bare squares. It plays every time the page
-   loads. Not for people who ask for less motion, or with ?intro=off. If js/landing-intro.js never runs, the page shows
-   normally after a moment. */
+/* Hide the squares' contents before they're drawn, so the page opens on the bare squares. It plays once per browser
+   session: a cookie with no expiry date (so the browser drops it when it closes) remembers it was shown, and coming back
+   to the page, in any tab, opens on the finished page. Not for people who ask for less motion, or with ?intro=off.
+   ?intro=on (animations.html) and ?intro=preview (intro-preview.html) always play it, and don't count as seeing it.
+   If js/landing-intro.js never runs, the page shows normally after a moment. */
 (function () {
-  var q = location.search, root = document.documentElement;
+  var q = location.search, root = document.documentElement, SEEN = "mmm_intro_seen=1";
   root.classList.add("trucks");
   if (/[?&]intro=off/.test(q)) return;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var forced = /[?&]intro=(on|preview)(&|$)/.test(q);
+  try {
+    if (!forced && document.cookie.split(/;\s*/).indexOf(SEEN) >= 0) return;
+    if (!forced) document.cookie = SEEN + "; path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+  } catch (e) {}
   root.classList.add("intro");
   setTimeout(function () { if (!window.LandingIntro) root.classList.remove("intro"); }, 4000);
 })();

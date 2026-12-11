@@ -6,7 +6,7 @@
    as the logos are of their doors', and sits midway between the top of its square and the top of its heading's
    words. They stay there.
 
-   The opening (every time the page loads): the page starts as the bare squares, no words. Tommy's truck putters in
+   The opening (once per browser session; index.html decides): the page starts as the bare squares, no words. Tommy's truck putters in
    from the left and the Kombi from the right, big, along the bottom of the doors. They meet in the middle with a
    friendly bump and stop. Their hatches fold up into awnings, and Tommy and Merle pop up at the counters. They turn to
    each other, then their faces spin up out of the trucks into the logos' places and open out into the full logos. The
