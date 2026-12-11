@@ -624,6 +624,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       state.lastOk = new Date();
       $("offline").hidden = true;
       took(res.data);
+      if (scanned) collectScanned();
     }
     state.timer = setTimeout(poll, POLL_MS);
   }
@@ -709,6 +710,43 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     el.textContent = m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
     var counts = o.status !== "ready";
     el.className = "age" + (counts && m >= LATE_MIN ? " late" : counts && m >= WARN_MIN ? " warn" : "");
+  }
+
+  // ---------- Pick-up QR code ----------
+  // The customer's order page shows a QR code: this page's address with ?collect=<order number>-<collection code>.
+  // Scanned by someone signed in to the kitchen, it hands the order over: marked collected, as if the code was typed.
+  var scanned = (function () {
+    var m = /[?&]collect=(\d+)-(\d{4})(?:&|$)/.exec(location.search);
+    return m ? { number: Number(m[1]), code: m[2] } : null;
+  })();
+  if (/[?&]collect=/.test(location.search)) {
+    if (!scanned) setTimeout(function () { toast("That QR code isn't an order's pick-up code.", true); }, 0);
+    history.replaceState(null, "", location.pathname + location.hash);
+  }
+
+  async function collectScanned() {
+    var s = scanned;
+    scanned = null;
+    var o = state.orders.find(function (x) { return x.number === s.number && x.channel === "website"; });
+    if (!o) {
+      toast("Order #" + s.number + " isn't in the kitchen: it may already be collected or cancelled.", true);
+      return;
+    }
+    var name = title(o) + (o.customer_name ? " " + shortName(o.customer_name) : "");
+    try {
+      if (o.status !== "ready") {
+        if (!confirm(name + " isn't marked ready yet. Hand it over and mark it collected?")) return;
+        if (o.status === "received") await call("set_status", { id: o.id, status: "preparing" });
+        await call("set_status", { id: o.id, status: "ready" });
+      }
+      await call("collect", { id: o.id, code: s.code });
+      toast(name + " collected.");
+      beep(1);
+    } catch (e) {
+      toast(e.message, true);
+    }
+    state.sig = "";
+    poll();
   }
 
   async function call(action, extra) {
