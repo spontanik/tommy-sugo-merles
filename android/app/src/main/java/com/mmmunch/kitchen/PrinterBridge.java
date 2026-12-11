@@ -117,7 +117,16 @@ final class PrinterBridge {
 
     private static final byte ESC = 0x1b, GS = 0x1d;
 
+    /** The ticket's bytes, once per copy ("copies", 1 to 3), each copy cut off. */
     static byte[] encode(JSONObject ticket) throws Exception {
+        byte[] one = encodeOne(ticket);
+        int copies = Math.max(1, Math.min(3, ticket.optInt("copies", 1)));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (int c = 0; c < copies; c++) out.write(one);
+        return out.toByteArray();
+    }
+
+    private static byte[] encodeOne(JSONObject ticket) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write(new byte[]{ESC, '@'}); // start afresh
         JSONArray lines = ticket.optJSONArray("lines");

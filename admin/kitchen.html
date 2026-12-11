@@ -329,6 +329,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     <p class="hint">A ticket prints when an Uber Eats order is accepted, and when any other order is started. <span id="printer-where">The receipt printer must be on the same Wi-Fi as this tablet.</span></p>
     <p class="hint" id="printer-helper" hidden></p>
     <div class="fld" id="printer-address-row"><label for="printer-address">Printer's address</label><input class="input" id="printer-address" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.8.27"></div>
+    <div class="fld"><span class="lbl">Copies when an order is accepted or started</span>
+      <div class="printer-btns" id="printer-copies">
+        <button class="btn ghost" type="button" data-copies="1">1 copy</button>
+        <button class="btn ghost" type="button" data-copies="2">2 copies</button>
+      </div>
+    </div>
     <p class="hint" id="printer-err" role="alert" hidden></p>
     <div class="printer-btns">
       <button class="btn go printer-on" type="button" id="printer-save">Save</button>
@@ -881,7 +887,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       else if (label === "the test ticket") toast("The test ticket printed.");
     });
   }
-  function printOrder(o) { sendTicket(ticket(o), title(o), o.id); }
+  // On Accept or Start the ticket prints as many times as set under Printer on this screen (2 unless changed);
+  // "Print again" prints one. The copies go as one job, cut between them, so they come out together.
+  function copies() { try { return localStorage.getItem("kitchen-print-copies") === "1" ? 1 : 2; } catch (e) { return 2; } }
+  function printOrder(o, n) {
+    var job = ticket(o);
+    if (n > 1) job.copies = n;
+    sendTicket(job, title(o), o.id);
+  }
+  function printNew(o) { printOrder(o, copies()); }
 
   // The Printer window: in the app, the printer's address; in a browser, whether the kitchen Mac's helper is there.
   (function () {
@@ -903,7 +917,22 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
           : "The kitchen Mac last checked in " + (ago < 120 ? ago + " seconds" : Math.round(ago / 60) + " minutes") + " ago. Is it on and awake?";
       });
     }
+    function drawCopies() {
+      var n = copies();
+      $("printer-copies").querySelectorAll("button").forEach(function (b) {
+        var on = Number(b.getAttribute("data-copies")) === n;
+        b.className = "btn " + (on ? "go" : "ghost");
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    $("printer-copies").addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-copies]");
+      if (!b) return;
+      try { localStorage.setItem("kitchen-print-copies", b.getAttribute("data-copies")); } catch (x) {}
+      drawCopies();
+    });
     $("printer-btn").addEventListener("click", function () {
+      drawCopies();
       problem("");
       if (inBrowser) helperStatus();
       else $("printer-address").value = APP_BRIDGE.address();
@@ -953,8 +982,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     var linked = !!o.platform_order_id;
     var offered = o.platform_state === "offered";
     // The ticket prints once, as the order leaves New: on Accept for an Uber order (which then still needs Start), on Start for the rest.
-    if (offered) btn("Accept", "go big", "accept", null, title(o) + " accepted.", null, printOrder);
-    if (o.status === "received" && !offered) btn("Start", "go big", "set_status", { status: "preparing" }, null, null, linked ? null : printOrder);
+    if (offered) btn("Accept", "go big", "accept", null, title(o) + " accepted.", null, printNew);
+    if (o.status === "received" && !offered) btn("Start", "go big", "set_status", { status: "preparing" }, null, null, linked ? null : printNew);
     if (o.status === "preparing" && !offered) btn("Ready", "done big", "set_status", { status: "ready" });
     if (o.status === "ready" && platform) btn("Picked up", "ghost big", "collect", null, title(o) + " collected.");
     if (o.status === "ready" && !platform) {
@@ -974,7 +1003,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     // Any order can be printed by hand: "Print" before it has printed by itself, "Print again" after.
     {
       var printed = o.status !== "received" || o.platform_state === "accepted";
-      sub.appendChild(h("button", { class: "linkish", type: "button", text: printed ? "Print again" : "Print", onclick: function () { printOrder(o); } }));
+      sub.appendChild(h("button", { class: "linkish", type: "button", text: printed ? "Print again" : "Print", onclick: function () { printOrder(o, 1); } }));
     }
     if (linked) {
       sub.appendChild(h("button", { class: "linkish", type: "button", text: offered ? "Can't make it" : "Cancel", onclick: function () { decline(o); } }));

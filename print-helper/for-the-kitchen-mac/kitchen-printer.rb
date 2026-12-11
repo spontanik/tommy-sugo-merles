@@ -51,7 +51,13 @@ end
 ESC = "\x1b".b
 GS = "\x1d".b
 
+# The ticket's bytes, once per copy ("copies", 1 to 3), each copy cut off.
 def encode(ticket)
+  copies = [[ticket["copies"].to_i, 1].max, 3].min
+  encode_one(ticket) * copies
+end
+
+def encode_one(ticket)
   out = (ESC + "@").b # start afresh
   (ticket["lines"] || []).each do |l|
     out << ESC << "a" << (l["center"] ? 1 : 0).chr
