@@ -130,6 +130,7 @@ textarea.input { min-height: 72px; resize: vertical; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .actions .input { flex: 1 1 120px; width: auto; font-size: 20px; letter-spacing: .2em; }
 .actions-sub { display: flex; gap: 4px 12px; flex-wrap: wrap; }
+.btn.stuck { border-color: var(--late); color: var(--late); }
 .who a { color: var(--ink); font-weight: 700; white-space: nowrap; }
 /* A small card: who it's for, how many items and the next button. Tapping its top opens the rest. */
 .card-head { cursor: pointer; }
@@ -475,6 +476,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     var v = VOICES[brand] || VOICES.tommy;
     if (!times) times = v.times;
     if (!state.sound || !audio) return 0;
+    wake();
     for (var i = 0; i < times; i++) {
       var t = audio.currentTime + (after || 0) + i * v.step;
       var osc = audio.createOscillator(), gain = audio.createGain();
@@ -483,12 +485,24 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + v.step * 0.8);
-      osc.connect(gain).connect(audio.destination);
+      // One at a time: on an older iPad, connect() hands nothing back to chain from.
+      osc.connect(gain);
+      gain.connect(audio.destination);
       osc.start(t);
       osc.stop(t + v.step * 0.86);
     }
     return times * v.step;
   }
+  // Safari on an iPad pauses the sound when the screen locks, another app plays something or the tab sits behind
+  // another, and doesn't always start it again by itself. Asked again before every ring, on every tap and each time
+  // the screen comes back. While it's paused the Sound button says so.
+  function blocked() { return !!audio && audio.state !== "running"; }
+  function wake() {
+    if (!blocked() || !audio.resume) return;
+    try { var p = audio.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
+  ["pointerdown", "touchend", "keydown"].forEach(function (ev) { document.addEventListener(ev, wake, true); });
+
   // The new-order ring: each brand with an order among these rings in turn, in its own voice.
   function ring(orders) {
     var after = 0;
@@ -504,22 +518,31 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     try { state.wake = await navigator.wakeLock.request("screen"); } catch (e) { state.wake = null; }
   }
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible" && state.started) { keepAwake(); poll(); }
+    if (document.visibilityState === "visible" && state.started) { keepAwake(); wake(); poll(); }
   });
 
   $("start-btn").addEventListener("click", function () {
     state.started = true;
     $("start").hidden = true;
+    // An iPad on silent mutes this kind of sound unless the page says it's playing something, like a music app does.
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
     try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; }
+    if (audio) audio.onstatechange = drawSound;
+    wake();
+    drawSound();
     keepAwake();
     beep(1);
   });
 
   function drawSound() {
-    $("sound").textContent = state.sound ? "Sound on" : "Sound off";
+    var stuck = state.sound && state.started && (!audio || blocked());
+    $("sound").textContent = !state.sound ? "Sound off" : stuck ? (audio ? "Sound paused: tap" : "No sound here") : "Sound on";
+    $("sound").classList.toggle("stuck", stuck);
     $("sound").setAttribute("aria-pressed", String(state.sound));
   }
   $("sound").addEventListener("click", function () {
+    // Paused by Safari: the tap that lands here starts it again, so play a note to prove it and leave the setting alone.
+    if (state.sound && blocked()) { wake(); beep(1); return; }
     state.sound = !state.sound;
     try { localStorage.setItem("kitchen-sound", state.sound ? "on" : "off"); } catch (e) {}
     drawSound();
