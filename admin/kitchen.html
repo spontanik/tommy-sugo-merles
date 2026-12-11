@@ -130,6 +130,22 @@ textarea.input { min-height: 72px; resize: vertical; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .actions .input { flex: 1 1 120px; width: auto; font-size: 20px; letter-spacing: .2em; }
 .actions-sub { display: flex; gap: 4px 12px; flex-wrap: wrap; }
+.who a { color: var(--ink); font-weight: 700; white-space: nowrap; }
+/* A small card: who it's for, how many items and the next button. Tapping its top opens the rest. */
+.card-head { cursor: pointer; }
+.card-side { display: flex; align-items: center; gap: 4px; flex: none; }
+.more { flex: none; width: 44px; height: 44px; margin: -8px -8px -8px 0; border: 0; background: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.more svg { width: 22px; height: 22px; transition: transform .15s; }
+.card.small .more svg { transform: rotate(180deg); }
+.sum { margin: 0; font-size: 18px; font-weight: 700; display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; }
+.card:not(.small) .sum { display: none; }
+.card.small { padding: 10px 12px; gap: 8px; }
+.card.small .card-brand img { width: 36px; height: 36px; }
+.card.small .ref { font-size: 22px; }
+.card.small .ref small, .card.small .ref .plat { display: inline-flex; margin: 0 8px 0 0; vertical-align: middle; }
+.card.small .ref > div { display: inline; vertical-align: middle; }
+.card.small .tags, .card.small .who, .card.small .lines, .card.small .note, .card.small .actions-sub { display: none; }
+.card.small .btn.big { min-height: 48px; }
 
 /* Start overlay: a tap is needed before a browser lets the screen beep or stay awake. */
 .start { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .92); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -233,6 +249,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
         <button class="btn go" type="button" data-add="uber_eats" hidden>+ Uber Eats</button>
         <button class="btn go" type="button" data-add="mr_d" hidden>+ Mr D</button>
         <button class="btn ghost" type="button" id="stores-btn">Stores</button>
+        <button class="btn ghost" type="button" id="compact" aria-pressed="false">Small cards</button>
         <button class="btn ghost" type="button" id="sound" aria-pressed="true">Sound on</button>
         <a class="btn ghost" id="to-admin" hidden>Admin</a>
         <button class="btn ghost" type="button" data-sign-out>Sign out</button>
@@ -349,7 +366,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   // The white versions, for the dark screen. From the site's root, so they load at /kitchen and at /admin/kitchen.html.
   var LOGOS = { tommy: "/tommy-seal-white.png", merles: "/images/merles-logo-white.svg" };
   var COLUMNS = [["received", "New", "new"], ["preparing", "Preparing", "prep"], ["ready", "Ready", "ready"]];
-  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,kitchen_note,customer_name,payment_mode,paid_at,created_at,platform_order_id,platform_state,platform_accept_by,platform_changed_at,platform_error,due_at,order_lines(brand,name,qty,position,note)";
+  var ORDER_COLUMNS = "id,number,status,brands,channel,platform_ref,kitchen_note,customer_name,customer_phone,payment_mode,paid_at,created_at,platform_order_id,platform_state,platform_accept_by,platform_changed_at,platform_error,due_at,order_lines(brand,name,qty,position,note)";
   var ACTIVE = ["received", "preparing", "ready"];
   var GONE_MS = 1800000; // how long the screen keeps saying Uber cancelled an order, until someone taps OK
   var STORES_MS = 300000; // how often to ask whether the stores are open (Uber, mostly)
@@ -360,8 +377,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
   var ADMIN_URL = /\/admin\//.test(location.pathname) ? "index.html" : "/";
 
   var state = { gone: {}, changed: {}, user: null, isAdmin: false, orders: [], seen: null, sig: "", codes: {}, timer: null, lastOk: null, started: false,
-    sound: true, wake: null, lastChime: 0 };
+    sound: true, wake: null, lastChime: 0, compact: false, flipped: {} };
   try { state.sound = localStorage.getItem("kitchen-sound") !== "off"; } catch (e) {}
+  try { state.compact = localStorage.getItem("kitchen-cards") === "small"; } catch (e) {}
 
   function h(tag, attrs, kids) {
     var e = document.createElement(tag);
@@ -414,6 +432,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     $("to-admin").href = ADMIN_URL;
     show("app");
     drawSound();
+    drawCompact();
     startPolling();
     loadStores();
   }
@@ -506,6 +525,20 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     drawSound();
     if (state.sound) beep(1);
   });
+
+  // Small cards: every card starts small (or full), and a tap on a card's top flips just that one.
+  function drawCompact() {
+    $("compact").textContent = state.compact ? "Full cards" : "Small cards";
+    $("compact").setAttribute("aria-pressed", String(state.compact));
+  }
+  $("compact").addEventListener("click", function () {
+    state.compact = !state.compact;
+    state.flipped = {};
+    try { localStorage.setItem("kitchen-cards", state.compact ? "small" : "full"); } catch (e) {}
+    drawCompact();
+    draw();
+  });
+  function isSmall(o) { return state.compact !== !!state.flipped[o.id]; }
 
   // ---------- Orders ----------
   function stopPolling() { clearTimeout(state.timer); state.timer = null; }
@@ -647,6 +680,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
 
   // A channel's badge: Uber Eats and Mr D in the platform's colours, the website with a globe.
   var GLOBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3.2 3 15.800 0 19M12 2.500c-3 3.200-3 15.800 0 19"/></svg>';
+  var CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>';
   function badge(channel) {
     if (channel === "uber_eats") return h("span", { class: "plat uber_eats" }, [h("span", {}, ["Uber ", h("b", { text: "Eats" })])]);
     if (channel === "mr_d") return h("span", { class: "plat mr_d", text: "Mr D" });
@@ -705,22 +739,46 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
     var acceptBy = offered ? h("p", { "data-accept-by": o.platform_accept_by }) : null;
     if (acceptBy) paintAcceptBy(acceptBy);
 
-    return h("li", { class: "card" + (state.fresh && state.fresh.indexOf(o.id) >= 0 ? " fresh" : "") }, [
-      h("div", { class: "card-head" }, [
+    var small = isSmall(o);
+    var more = h("button", { class: "more", type: "button", "aria-expanded": String(!small), "aria-label": "Show " + (small ? "more" : "less") + " of " + title(o) });
+    more.innerHTML = CHEVRON;
+    function flip() {
+      state.flipped[o.id] = !state.flipped[o.id];
+      var now = isSmall(o);
+      li.classList.toggle("small", now);
+      more.setAttribute("aria-expanded", String(!now));
+      more.setAttribute("aria-label", "Show " + (now ? "more" : "less") + " of " + title(o));
+    }
+    var count = lines.reduce(function (n, l) { return n + (Number(l.qty) || 0); }, 0);
+    var asks = !!o.kitchen_note || lines.some(function (l) { return l.note; });
+
+    var li = h("li", { class: "card" + (small ? " small" : "") + (state.fresh && state.fresh.indexOf(o.id) >= 0 ? " fresh" : "") }, [
+      h("div", { class: "card-head", onclick: flip }, [
         h("div", { class: "card-brand" }, brands.filter(function (b) { return LOGOS[b]; }).map(function (b) {
           return h("img", { src: LOGOS[b], alt: BRANDS[b], width: "56", height: "56" });
         }).concat([
           h("div", { class: "ref" }, [platformBadge(o) || h("small", { text: platform ? CHANNELS[o.channel] : "Website · collect" }),
             h("div", { text: platform ? o.platform_ref : "#" + o.number })])
         ])),
-        age
+        h("div", { class: "card-side" }, [age, more])
+      ]),
+      h("p", { class: "sum" }, [
+        o.customer_name ? h("span", { text: o.customer_name }) : null,
+        h("span", { text: count + (count === 1 ? " item" : " items") }),
+        o.due_at ? h("span", { class: "tag test", text: "For " + dueText(o) }) : null,
+        asks ? h("span", { class: "tag solid", text: "Note" }) : null,
+        o.payment_mode === "test" ? h("span", { class: "tag test", text: "Test" }) : null
       ]),
       h("div", { class: "tags" }, brands.map(function (b) { return h("span", { class: "tag brand-" + b, text: BRANDS[b] || b }); })
         .concat(o.due_at ? [h("span", { class: "tag test", text: "For " + dueText(o) })] : [])
         .concat(o.platform_changed_at ? [h("span", { class: "tag test", text: "Changed " + hhmm(new Date(o.platform_changed_at)) })] : [])
         .concat(o.payment_mode === "test" ? [h("span", { class: "tag test", text: "Test" })] : [])),
       acceptBy,
-      o.customer_name ? h("p", { class: "who", text: o.customer_name }) : null,
+      o.customer_name || o.customer_phone ? h("p", { class: "who" }, [
+        o.customer_name || null,
+        o.customer_name && o.customer_phone ? " · " : null,
+        o.customer_phone ? h("a", { href: "tel:" + o.customer_phone.replace(/[^\d+]/g, ""), text: o.customer_phone }) : null
+      ]) : null,
       h("ul", { class: "lines" }, lines.map(function (l) {
         return h("li", {}, [h("span", { class: "q", text: l.qty + "×" }),
           h("span", {}, [mixed && l.brand ? h("span", { class: "b", text: BRANDS[l.brand] || l.brand }) : null, l.name,
@@ -731,6 +789,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .8); }
       actions,
       sub.children.length ? sub : null
     ]);
+    return li;
   }
 
   // Uber wants a reason, and tells the customer.
