@@ -222,6 +222,8 @@ Each of those domains has Google's MX record (`smtp.google.com`, or the five `as
 Authenticate email shows it, and must say "Authenticating email with DKIM"). The Resend records (`send.`, `rsend.`,
 `resend._domainkey`) are separate names, so order emails are unaffected.
 
-Until December 2026 mmmunch.com's mail went to Resend instead (MX `receive-euw1.forge.rmta.net`), and the
-`mail-forward` function forwarded it to the `FORWARD_TO` address. That function is no longer reached; the Resend
-inbound webhook can be turned off.
+Until December 2026 mmmunch.com's mail went to Resend instead (MX `receive-euw1.forge.rmta.net`), and a
+`mail-forward` function forwarded it on. That function, its Resend webhook and its full-access Resend key were
+removed on 2026-12-09; it's in the git history if it's ever needed. The Supabase secrets `FORWARD_TO` and
+`RESEND_INBOUND_KEY` it read are no longer used and can be deleted
+(`supabase secrets unset FORWARD_TO RESEND_INBOUND_KEY --project-ref awazfdglfhmkejrctnkz`).
